@@ -1,0 +1,6 @@
+HCOOPER 1.1.0 — UPDATE EXISTING REPOSITORY
+1. Download your current archive before reloading.
+2. Extract the update ZIP. Upload its files into the ROOT of the existing hcooper repository, main branch. Replace index.html, app.mjs, core.mjs, style.css; zip.mjs is new. Documentation and tests are optional but recommended. Do not delete your Analyzer files or change GitHub Pages settings.
+3. Commit changes, verify GitHub Pages deploys from main / (root). Reopen https://newjerzeygmai.github.io/hcooper/ and Ctrl+F5. Header should say 1.1.0. Connect again. Keep existing Client ID, redirect and scope.
+4. Run your existing search JSON. Use the live raw response window, status-group ZIPs, and Received files and pictures ZIP buttons. Master JSONL remains available.
+No private clinical records, credentials, search files or patient exports are in this update. No new retrieval cap or clinical-category filter was added. Existing explicit queue grouping, pagination cycle handling, browser constraints and bearer-origin safety remain. Full Epic subtype-specific search catalogue is separate work; this update does not change effective authorization or invent undocumented URLs.
