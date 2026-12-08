@@ -2,83 +2,211 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cooper Raw Records Retriever — Unrestricted Readable JSON</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https: http:; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self' https: http:">
+<title>hcooper · Unrestricted Readable JSON Edition</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>Cooper Raw Records Retriever</h1>
-<p id="status">Ready.</p>
-
-<section id="connectionSec">
-  <h2>1. SMART on FHIR Connection</h2>
-  <label>Server base URL <input type="text" id="server" placeholder="https://fhir.example.org/r4"></label>
-  <label>Client ID (public client) <input type="text" id="clientId" placeholder="cooper-raw-records"></label>
-  <label>Scopes <input type="text" id="scopes" value="openid fhirUser launch/patient patient/*.read"></label>
-  <label>Authorization endpoint override (blank = auto-discovery) <input type="text" id="authOverride"></label>
-  <label>Token endpoint override (blank = auto-discovery) <input type="text" id="tokenOverride"></label>
-  <button id="connect">Connect</button>
-  <div id="sessionInfo">Not connected.</div>
-</section>
-
-<section id="settingsSec">
-  <h2>2. All Options (Unrestricted)</h2>
-  <label><input type="checkbox" id="allowPatient" checked> Authenticated patient substitution (${patient} &rarr; logged-in patient ID)</label>
-  <label><input type="checkbox" id="followPagination" checked> Automatically follow FHIR Bundle <code>link[relation="next"]</code> pagination pages (no page cap)</label>
-  <label><input type="checkbox" id="includeGenerated" checked> Include generated questions in "Send every question"</label>
-  <label><input type="checkbox" id="expandSections" checked> Expand response headers &amp; readable JSON body sections by default</label>
-  <label><input type="checkbox" id="prettyJson" checked> Format JSON response bodies &amp; exports as readable indented JSON (2-space indent)</label>
-  <label><input type="checkbox" id="searchBase64" checked> Search inside Base64 <code>Attachment.data</code> blocks (any length, decoded copy)</label>
-  <label><input type="checkbox" id="lockAll"> Lock all buttons while running (off = search &amp; download stay active during retrieval)</label>
-</section>
-
-<section id="moduleSec">
-  <h2>3. Question Module (JSON)</h2>
-  <input type="file" id="moduleFile" accept=".json,.txt">
-  <textarea id="moduleText" rows="8" placeholder='[{"kind":"baseline","accept":"application/fhir+json","fallbackTypes":["Condition","Observation","DiagnosticReport"]}]'></textarea>
-  <button id="loadModule">Load module</button>
-  <div id="moduleInfo">No module loaded.</div>
-</section>
-
-<section id="termTemplateSec">
-  <details open><summary>4. Term &amp; Code Template Generator</summary>
-    <div class="grid">
-      <div><label>Terms / Codes (one per line)</label><textarea id="terms" rows="4" placeholder="RSH115&#10;RSH181"></textarea></div>
-      <div><label>URL templates (one per line, ${term} and ${patient} supported)</label><textarea id="templates" rows="4" placeholder="Observation?patient=${patient}&amp;code=${term}"></textarea></div>
+<header>
+  <div class="topline">
+    <h1>hcooper <small>unrestricted</small></h1>
+    <div class="bar">
+      <button id="connect" class="primary">Connect</button>
+      <button id="stop">Stop</button>
+      <button id="disconnect">Disconnect</button>
+      <button id="downloadReadableJson" class="primary">Download Readable JSON</button>
+      <button id="download" class="primary">Download Master JSONL</button>
+      <button id="newArchive">New archive</button>
+      <button id="clearInputs">Clear all inputs</button>
     </div>
-    <label>Accept header for generated questions <input type="text" id="genAccept" value="application/fhir+json"></label>
-    <button id="generate">Generate questions</button>
-    <button id="clearGenerated">Clear generated questions</button>
-    <div id="generatedInfo">No generated questions.</div>
-    <div id="generatedList"></div>
-  </details>
+    <div id="connection">Not connected</div>
+  </div>
+  <div class="topline secondline">
+    <div id="topMetrics" class="compactMetrics"></div>
+    <div class="status" id="status" role="status">Ready. No automatic clinical queries.</div>
+  </div>
+</header>
+
+<main>
+<section>
+  <h2>Connection</h2>
+  <div class="fields">
+    <label>FHIR base URL<input id="base"></label>
+    <label>Public Client ID<input id="client"></label>
+    <label>Registered redirect URI<input id="redirect"></label>
+    <label>Requested scope (Read + Search)<input id="scope"></label>
+    <label>Authorization endpoint (blank = discover)<input id="authorize"></label>
+    <label>Token endpoint (blank = discover)<input id="token"></label>
+    <label>Accept header<input id="accept"></label>
+  </div>
+  <div class="bar">
+    <label><span><input type="checkbox" id="followNext" checked> Follow every next page (no page cap)</span></label>
+    <label><span><input type="checkbox" id="prettyJson" checked> Readable indented JSON (2-space indent in display &amp; exports)</span></label>
+    <button id="saveProfile">Remember connection</button>
+    <button id="resetProfile">Reset connection defaults</button>
+    <button id="metadata">Get metadata</button>
+    <button id="clearConn">Clear connection fields</button>
+  </div>
+  <div id="grant" class="note"></div>
+  <p class="note">Only public connection settings are remembered in localStorage. Tokens stay in memory. Reconnect after changing server or registration.</p>
 </section>
 
-<section id="actionsSec">
-  <h2>5. Run &amp; Export Readable JSON (No TAR)</h2>
-  <button id="sendAll">Send every question</button>
-  <button id="repeat">Repeat sent questions</button>
-  <button id="downloadJson">Download Combined Readable JSON</button>
-  <button id="downloadZip">Download ZIP (Readable JSON + Raw Files)</button>
-  <button id="saveFolder">Save to Folder (Readable JSON + Raw Files)</button>
+<section>
+  <h2>1 · Programming / configuration files</h2>
+  <div class="bar">
+    <input type="file" id="progUpload" multiple accept=".json,.txt">
+    <button id="progClearFiles">Clear files</button>
+    <button id="progNew">New editor</button>
+  </div>
+  <div id="progFiles"></div>
+  <textarea id="progEditor" spellcheck="false" placeholder="Paste or edit JSON: settings, variables, termTemplates, requests..."></textarea>
+  <div class="bar">
+    <button id="progSave">Save / replace selected</button>
+    <button id="progSaveNew">Save as new</button>
+    <button id="progClear">Clear editor</button>
+    <button id="progExpand">Expand editor</button>
+    <button id="progPretty">Format readable JSON</button>
+    <button id="progDownload">Download editor JSON</button>
+    <button id="applySettings">Apply settings explicitly</button>
+  </div>
+  <div id="progStatus" class="status"></div>
+  <p class="note">Declarative JSON only. Settings do not automatically change requests. Review conflicts before applying settings.</p>
 </section>
 
-<section id="searchSec">
-  <h2>6. Search Received Responses (No Result Cap)</h2>
-  <input type="text" id="searchBox" placeholder="Search text across all responses &amp; decoded Base64 attachments...">
-  <button id="searchBtn">Search</button>
-  <select id="searchMode">
-    <option value="full">Show full matching record (no size limit)</option>
-    <option value="snippet">Snippet: 80 chars before/after</option>
-  </select>
-  <div id="searchResults"></div>
+<section>
+  <h2>2 · Search files / exact requests</h2>
+  <div class="bar">
+    <input type="file" id="searchUpload" multiple accept=".json,.jsonl,.txt">
+    <button id="searchClearFiles">Clear files</button>
+    <button id="searchNew">New editor</button>
+  </div>
+  <div id="searchFiles"></div>
+  <textarea id="searchEditor" spellcheck="false" placeholder="Exact FHIR paths or absolute URLs, one per line, or JSON requests / steps..."></textarea>
+  <div class="bar">
+    <button id="searchSave">Save / replace selected</button>
+    <button id="searchSaveNew">Save as new</button>
+    <button id="searchClear">Clear editor</button>
+    <button id="searchExpand">Expand editor</button>
+    <button id="searchPretty">Format readable JSON</button>
+    <button id="searchDownload">Download editor JSON</button>
+    <button class="primary" id="runEditor">Run editor</button>
+    <button class="primary" id="runAll">Regular Run · selected files</button>
+  </div>
+  <div class="bar">
+    <label>Append multiple term files<input type="file" id="termUpload" multiple accept=".txt,.json,.jsonl"></label>
+    <label>Append multiple template files<input type="file" id="templateUpload" multiple accept=".txt,.json"></label>
+  </div>
+  <label>Search terms (one per line; expanded only using explicit templates)<textarea id="terms" placeholder="Search terms, IDs, dates, words..."></textarea></label>
+  <label>Request templates (one per line; use ${term} and optional ${patient})<textarea id="templates" placeholder="Encounter?identifier=${term}"></textarea></label>
+  <div class="bar">
+    <button id="clearTerms">Clear terms</button>
+    <button id="clearTemplates">Clear templates</button>
+    <button id="previewTerms">Preview term requests</button>
+    <button id="runTerms">Run term requests</button>
+  </div>
+  <div id="searchStatus" class="status"></div>
+  <div id="searchMetrics" class="compactMetrics"></div>
+  <div class="bar">
+    <strong>Live original responses (auto-expands at bottom as downloads arrive)</strong>
+    <label><span><input type="checkbox" id="autoScroll" checked> Auto-scroll</span></label>
+    <label><span><input type="checkbox" id="pauseLive"> Pause display</span></label>
+    <button id="clearLive">Clear live display</button>
+    <button id="restoreLive">Restore live display</button>
+    <button id="expandLive">Expand</button>
+  </div>
+  <textarea id="live" readonly spellcheck="false" placeholder="Original response bodies appear here as received."></textarea>
+  <p class="note" id="liveNote"></p>
 </section>
 
-<section id="entriesSec">
-  <h2>7. Recorded Entries</h2>
-  <div id="entries"></div>
+<section>
+  <h2>3 · Additional retrieval (Follow Links, Attachments, Pictures, Fetch)</h2>
+  <div class="bar">
+    <button id="fetchRun" class="primary">Fetch exact paths</button>
+    <button id="follow" class="primary">Follow Links</button>
+    <button id="attachments">Attachments</button>
+    <button id="pictures">Picture Run</button>
+    <button id="allUrls">Preview all returned HTTP URLs</button>
+    <button id="next">Follow Next</button>
+    <button id="retry">Retry failures</button>
+    <button id="fresh">Repeat original questions</button>
+  </div>
+  <label><span><input type="checkbox" id="repeatLinks" checked> Include already-attempted links in this run</span></label>
+  <textarea id="fetchEditor" placeholder="Fetch paths / URLs. Review returned references here or paste your own."></textarea>
+  <div class="bar">
+    <button id="clearFetch">Clear fetch input</button>
+    <button id="fetchExpand">Expand</button>
+    <button id="downloadRefs">Download reference inventory (Readable JSON)</button>
+    <button id="downloadErrors">Download errors &amp; warnings (Readable JSON)</button>
+    <button id="clearRefDisplay">Clear reference display</button>
+    <button id="showRefs">Show all references (no cap)</button>
+  </div>
+  <div id="refStatus" class="status"></div>
+  <div id="refs"></div>
+  <p class="note">Follow Links uses returned record references and markup/document links; Attachments uses returned attachment URLs; Picture Run fetches standalone images. All returned URLs are inventoried with no display cap.</p>
 </section>
 
+<section>
+  <h2>4 · Live response monitor (expands with every download at bottom — no display limit)</h2>
+  <div class="grid" id="metrics"></div>
+  <div class="bar">
+    <input id="filter" placeholder="Filter display only (URL, status, ID, diagnostic)">
+    <button id="clearFilter">Clear filter</button>
+    <button id="clearDisplay">Clear display</button>
+    <button id="showAll">Restore full display</button>
+    <button id="downloadReadableJson2" class="primary">Download Readable JSON</button>
+    <button id="download2" class="primary">Download Master JSONL</button>
+  </div>
+  <div class="bar" id="responseGroups"></div>
+  <div class="scroll expanding-table">
+    <table>
+      <thead>
+        <tr>
+          <th># / time (NJ)</th>
+          <th>Stage</th>
+          <th>Exact request</th>
+          <th>Status / bytes</th>
+          <th>Records / files</th>
+          <th>Message</th>
+          <th>View</th>
+        </tr>
+      </thead>
+      <tbody id="ledger"></tbody>
+    </table>
+  </div>
+  <p class="note" id="ledgerNote"></p>
+  <label>Selected response (readable indented JSON or original text / base64)<textarea id="viewer" readonly></textarea></label>
+  <div class="bar">
+    <button id="downloadSelectedJson">Download selected as Readable JSON</button>
+    <button id="downloadRaw">Download original selected body</button>
+    <button id="clearViewer">Clear viewer</button>
+    <button id="expandViewer">Expand preview</button>
+    <button id="copyViewer">Copy response</button>
+  </div>
+</section>
+
+<section>
+  <h2>5 · Received files and pictures (all shown — no display cap)</h2>
+  <div class="bar">
+    <button id="exportFiles" class="primary">Download all files ZIP</button>
+    <button id="exportDocs">Documents ZIP</button>
+    <button id="exportPics">Pictures ZIP</button>
+    <button id="clearFileDisplay">Clear file display</button>
+    <button id="showFiles">Restore file display</button>
+    <button id="clearPreview">Clear preview</button>
+    <button id="expandPreview">Expand preview</button>
+  </div>
+  <div id="files"></div>
+  <div id="preview"></div>
+  <p class="note">Files are preserved in original bytes and in readable JSON exports. ZIPs use uncompressed store mode with ARM64-safe BigInt ZIP64 headers (no TAR).</p>
+</section>
+
+<section>
+  <h2>Source and verification</h2>
+  <p class="note">Zero third-party scripts, zero clinical/scope/hostname/count/display caps, no TAR downloads, and full readable JSON output.</p>
+</section>
+</main>
 <script type="module" src="app.mjs"></script>
 </body>
 </html>

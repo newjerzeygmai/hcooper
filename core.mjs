@@ -1,229 +1,319 @@
-// core.mjs — unrestricted question normalization & raw HTTP transport.
-// Zero hardcoded caps, zero filters, zero redactions, full ARM64-safe byte handling.
-
-const EXT_MAP = {
-  'application/json': '.json',
-  'application/fhir+json': '.json',
-  'application/xml': '.xml',
-  'application/fhir+xml': '.xml',
-  'text/xml': '.xml',
-  'text/html': '.html',
-  'application/xhtml+xml': '.html',
-  'application/pdf': '.pdf',
-  'application/rtf': '.rtf',
-  'text/plain': '.txt',
-  'text/csv': '.csv',
-  'image/png': '.png',
-  'image/jpeg': '.jpg',
-  'image/gif': '.gif',
-  'image/tiff': '.tif',
-  'image/bmp': '.bmp',
-  'image/svg+xml': '.svg',
-  'image/webp': '.webp',
-  'audio/mpeg': '.mp3',
-  'audio/wav': '.wav',
-  'video/mp4': '.mp4',
-  'application/zip': '.zip',
+// hcooper core: unrestricted transport & inspection. Zero clinical, scope, hostname, count, or size gates.
+export const VERSION = '1.1.0-unrestricted';
+export const defaults = {
+  base: 'https://epicproxy.et0578.epichosted.com/FHIRProxy/api/FHIR/R4',
+  client: '29cf1ed3-66d6-41b0-a8b1-7c37567c1631',
+  redirect: 'https://newjerzeygmai.github.io/hcooper/',
+  scope: 'openid fhirUser patient/*.rs',
+  authorize: '',
+  token: '',
+  accept: 'application/fhir+json',
+  followNext: true,
+  prettyJson: true,
 };
-
-export function extFor(contentType) {
-  const ct = String(contentType || '').split(';')[0].trim().toLowerCase();
-  if (!ct) return '.bin';
-  if (EXT_MAP[ct]) return EXT_MAP[ct];
-  if (ct.startsWith('text/')) return '.txt';
-  if (ct.endsWith('+json') || ct === 'json') return '.json';
-  if (ct.endsWith('+xml') || ct === 'xml') return '.xml';
-  if (ct.startsWith('image/')) return '.' + ct.slice('image/'.length);
-  return '.bin';
-}
-
-export function slug(s) {
-  return String(s || 'response').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'response';
-}
-
-export function buildFilename(entry) {
-  const base = String(entry.number ?? 0).padStart(4, '0') + '-' + slug(entry.label ?? entry.url ?? 'response');
-  return base + (entry.partial ? '.partial' : '') + extFor(entry.contentType);
-}
-
-export function normalizeQuestion(q, ctx = {}) {
-  const warnings = [];
-  const overrides = [];
-  const ignoredFields = [];
-
-  if (!q || typeof q !== 'object' || Array.isArray(q)) {
-    return { error: 'Question is not a JSON object. No request was made.', warnings, overrides, ignoredFields };
-  }
-
-  const baseUrl = String(ctx.baseUrl || '').replace(/\/+$/, '');
-  const vars = { ...(ctx.moduleVariables || {}), ...(q.variables || {}) };
-  for (const k of Object.keys(q.variables || {})) {
-    const inherited = (ctx.moduleVariables || {})[k];
-    if (k in (ctx.moduleVariables || {}) && String(q.variables[k]) !== String(inherited)) {
-      overrides.push({ field: k, from: inherited, to: q.variables[k], reason: 'question variable overrides module variable' });
-    }
-  }
-  if (ctx.allowPatientSubstitution && ctx.session?.patient != null) {
-    if (vars.patient !== undefined && String(vars.patient) !== String(ctx.session.patient)) {
-      overrides.push({ field: 'patient', from: vars.patient, to: ctx.session.patient, reason: 'authenticated patient context' });
-    }
-    vars.patient = ctx.session.patient;
-  }
-
-  const accept = q.accept ?? null;
-  const kind = q.kind ?? null;
-
-  const resolve = (template) => {
-    let u = String(template).replace(/\$\{([^}]+)\}/g, (m, k) => (k in vars ? String(vars[k]) : '\u0000' + k + '\u0001'));
-    const miss = /\u0000([^\u0001]+)\u0001/.exec(u);
-    if (miss) return { error: `Variable \${${miss[1]}} is not defined. No request was made for: ${template}` };
-    return { url: /^https?:\/\//i.test(u) ? u : baseUrl + '/' + u.replace(/^\//, '') };
-  };
-
-  function single(template, phase, tag) {
-    const r = resolve(template);
-    if (r.error) return { error: r.error, warnings, overrides, ignoredFields };
-    return { requests: [{ url: r.url, accept, phase, tag, method: q.method || 'GET', body: q.body ?? null }], warnings, overrides, ignoredFields };
-  }
-
-  const runtimeFields = ['path', 'url', 'steps', 'requests'];
-  const ignoreRuntime = () => {
-    for (const f of runtimeFields) if (f in q) ignoredFields.push(`${f} (ignored: kind=${kind})`);
-  };
-
-  if (kind === 'metadata' || kind === 'baseline') {
-    ignoreRuntime();
-    if (accept === null) warnings.push(`kind=${kind} has no accept field; request sent without an Accept header.`);
-    return single('metadata', 'connection discovery', kind === 'baseline' ? 'baseline-metadata' : 'metadata');
-  }
-
-  if (kind === 'patient-read') {
-    ignoreRuntime();
-    if (vars.patient === undefined) {
-      return {
-        error: 'patient-read requires a patient identifier (not connected, or authenticated-patient substitution is disabled). No request was made.',
-        warnings, overrides, ignoredFields,
-      };
-    }
-    return single('Patient/${patient}', 'clinical request', 'patient-read');
-  }
-
-  if (kind !== null) {
-    return { error: `Unknown kind "${kind}". No request was made. Fields present: ${Object.keys(q).join(', ')}`, warnings, overrides, ignoredFields };
-  }
-
-  if (q.path != null || q.url != null) {
-    if (q.path != null && q.url != null) ignoredFields.push('url (ignored: path takes precedence)');
-    if (q.steps != null) ignoredFields.push('steps (ignored: path takes precedence)');
-    if (q.requests != null) ignoredFields.push('requests (ignored: path takes precedence)');
-    return single(q.path ?? q.url, 'clinical request', 'direct');
-  }
-
-  const requests = [];
-  let found = false;
-  for (const [listName, list] of [['requests', q.requests], ['steps', q.steps]]) {
-    if (!Array.isArray(list)) continue;
-    found = true;
-    list.forEach((item, i) => {
-      if (!item || typeof item !== 'object' || (item.path == null && item.url == null)) {
-        warnings.push(`${listName}[${i}] skipped: no path or url on this item.`);
-        return;
-      }
-      const r = resolve(item.path ?? item.url);
-      if (r.error) { warnings.push(`${listName}[${i}]: ${r.error}`); return; }
-      requests.push({
-        url: r.url,
-        accept: item.accept ?? accept,
-        phase: 'clinical request',
-        tag: `${listName}[${i}]`,
-        method: item.method || q.method || 'GET',
-        body: item.body ?? q.body ?? null,
-      });
-    });
-  }
-  if (!found) {
-    return { error: 'Question has no kind, path, url, requests, or steps. No request was made.', warnings, overrides, ignoredFields };
-  }
-  if (!requests.length) {
-    return { error: 'All request items in this question failed to resolve. See warnings. No request was made.', warnings, overrides, ignoredFields };
-  }
-  return { requests, warnings, overrides, ignoredFields };
-}
-
-const now = () => new Date().toISOString();
-
-export async function ask(spec) {
-  const entry = {
-    number: spec.number,
-    question: spec.question,
-    label: spec.label ?? null,
-    phase: spec.phase,
-    accept: spec.accept ?? null,
-    tag: spec.tag ?? null,
-    warnings: spec.warnings || [],
-    overrides: spec.overrides || [],
-    ignoredFields: spec.ignoredFields || [],
-    generated: spec.generated || false,
-    source: spec.source ?? null,
-    url: spec.url,
-    createdAt: now(),
-  };
-  const headers = {};
-  if (spec.accept) headers.Accept = spec.accept;
-  if (spec.token) headers.Authorization = 'Bearer ' + spec.token;
-  if (spec.headers && typeof spec.headers === 'object') {
-    for (const [k, v] of Object.entries(spec.headers)) headers[k] = String(v);
-  }
-  const fetchOpts = { method: spec.method || 'GET', headers, redirect: 'follow' };
-  if (spec.body != null && fetchOpts.method.toUpperCase() !== 'GET' && fetchOpts.method.toUpperCase() !== 'HEAD') {
-    fetchOpts.body = typeof spec.body === 'string' ? spec.body : JSON.stringify(spec.body);
-    if (!headers['Content-Type']) headers['Content-Type'] = 'application/fhir+json';
-  }
-  const chunks = [];
-  let partial = false;
-  try {
-    entry.attemptedAt = now();
-    const res = await fetch(spec.url, fetchOpts);
-    entry.receivedAt = now();
-    entry.httpStatus = res.status;
-    entry.statusText = res.statusText;
-    entry.responseURL = res.url;
-    entry.redirected = res.redirected;
-    entry.headers = Object.fromEntries(res.headers.entries());
-    entry.contentType = res.headers.get('content-type') || '';
-    if (res.body && typeof res.body.getReader === 'function') {
-      try {
-        const reader = res.body.getReader();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) chunks.push(value);
-        }
-      } catch (streamError) {
-        partial = true;
-        entry.streamError = String(streamError);
-      }
-    } else if (typeof res.arrayBuffer === 'function') {
-      const ab = await res.arrayBuffer();
-      chunks.push(new Uint8Array(ab));
-    }
-    entry.finishedAt = now();
-    entry.bodyBytes = concatBytes(chunks);
-    if (partial) entry.partial = true;
-  } catch (err) {
-    entry.finishedAt = now();
-    entry.error = String(err);
-    entry.bodyBytes = new Uint8Array(0);
-  }
-  entry.bodyFile = buildFilename(entry);
-  return entry;
-}
-
-function concatBytes(chunks) {
-  let len = 0;
-  for (const c of chunks) len += c.length;
-  const out = new Uint8Array(len);
-  let o = 0;
-  for (const c of chunks) { out.set(c, o); o += c.length; }
+export const now = () => new Date().toISOString();
+export const uuid = () => crypto.randomUUID();
+export const textOf = (r) => new TextDecoder().decode(bytesOf(r.rawBase64 || ''));
+export function bytesOf(s) {
+  if (!s) return new Uint8Array(0);
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+export function base64(b) {
+  const parts = [];
+  for (let i = 0; i < b.length; i += 16384) {
+    parts.push(String.fromCharCode(...b.subarray(i, i + 16384)));
+  }
+  return btoa(parts.join(''));
+}
+export function jsonOf(r) {
+  try { return JSON.parse(textOf(r)); } catch { return null; }
+}
+export function fhirOf(row) {
+  const j = jsonOf(row);
+  if (j) return j;
+  const t = textOf(row);
+  if (!/^\s*(?:<\?xml[^>]*>\s*)?</.test(t) || typeof DOMParser === 'undefined') return null;
+  const doc = new DOMParser().parseFromString(t, 'application/xml');
+  const root = doc.documentElement;
+  if (root.namespaceURI !== 'http://hl7.org/fhir' || root.localName === 'parsererror') return null;
+  const alwaysArray = new Set(['entry', 'link', 'issue', 'coding', 'extension', 'modifierExtension', 'identifier', 'contained', 'content', 'component']);
+  function convert(e, isResource = false) {
+    if (e.namespaceURI === 'http://www.w3.org/1999/xhtml') return new XMLSerializer().serializeToString(e);
+    const children = [...e.children];
+    if (!children.length && e.hasAttribute('value')) return e.getAttribute('value');
+    if (['resource', 'contained'].includes(e.localName) && children.length === 1) return convert(children[0], true);
+    const o = isResource ? { resourceType: e.localName } : {};
+    for (const a of e.attributes) if (!a.name.startsWith('xmlns')) o[a.name] = a.value;
+    for (const c of children) {
+      const k = c.localName;
+      const v = convert(c);
+      if (Object.hasOwn(o, k)) o[k] = Array.isArray(o[k]) ? [...o[k], v] : [o[k], v];
+      else o[k] = alwaysArray.has(k) && !(e.localName === 'Binary' && k === 'content') ? [v] : v;
+    }
+    return o;
+  }
+  return convert(root, true);
+}
+export function expand(s, vars) {
+  return s.replace(/\$\{([^}]+)\}/g, (_, k) => {
+    if (!Object.hasOwn(vars, k) || vars[k] == null || vars[k] === '') throw Error('Missing variable: ' + k);
+    return encodeURIComponent(String(vars[k]));
+  });
+}
+export function resolve(path, base) {
+  const u = new URL(path, base.replace(/\/$/, '') + '/');
+  if (!['http:', 'https:'].includes(u.protocol)) throw Error('Not an HTTP(S) request: ' + u.protocol);
+  return u.href;
+}
+export function resourceURL(value, source, base) {
+  if (/^https?:\/\//i.test(value)) return value;
+  if (value.startsWith('//') || value.startsWith('/') || value.startsWith('?') || value.startsWith('./') || value.startsWith('../')) {
+    return new URL(value, source || base).href;
+  }
+  const m = (source || '').match(/^(.*\/FHIR\/[^/]+)\//i);
+  return resolve(value, m ? m[1] : base);
+}
+export function detectMime(data, mime = '') {
+  if (mime && !/^application\/octet-stream/i.test(mime)) return mime;
+  let b;
+  try { b = atob(data.slice(0, 24)); } catch { return mime || 'application/octet-stream'; }
+  if (b.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+  if (b.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+  if (b.startsWith('GIF8')) return 'image/gif';
+  if (b.startsWith('RIFF') && b.slice(8, 12) === 'WEBP') return 'image/webp';
+  if (b.startsWith('II*\x00') || b.startsWith('MM\x00*')) return 'image/tiff';
+  if (b.startsWith('%PDF-')) return 'application/pdf';
+  return mime || 'application/octet-stream';
+}
+export function standaloneImage(url = '', mime = '') {
+  return /^image\//i.test(mime) || ((!mime || /^application\/octet-stream/i.test(mime)) && /\.(png|jpe?g|gif|webp|tiff?|bmp|ico|avif|heic|heif|svg)(?:[?#]|$)/i.test(url));
+}
+export function parseInput(t) {
+  if (!t.trim()) return {};
+  if (!/^\s*[\[{]/.test(t)) return { requests: t.split(/\r?\n/).map((x) => x.trim()).filter(Boolean) };
+  const m = JSON.parse(t);
+  return Array.isArray(m) ? { requests: m } : m;
+}
+export function plan(m, vars = {}, cap = null) {
+  const out = [];
+  for (const x of [...(m.requests || []), ...(m.steps || [])]) {
+    if (typeof x === 'string') { out.push({ path: x }); continue; }
+    if (x?.path || x?.url) { out.push({ ...x, path: x.path || x.url }); continue; }
+    if (x?.kind === 'metadata') { out.push({ path: 'metadata' }); continue; }
+    if (x?.kind === 'patient-read') { out.push({ path: 'Patient/${patient}' }); continue; }
+    if (x?.kind === 'baseline') {
+      const types = [...new Set([...(m.fallbackTypes || []), ...(cap?.rest || []).flatMap((r) => (r.resource || []).map((y) => y.type))])];
+      if (types.length) {
+        for (const type of types) out.push({ path: type + '?patient=${patient}', label: 'Explicit baseline step' });
+      } else {
+        out.push({ path: '', problem: 'Baseline needs returned metadata or explicit fallbackTypes', original: x });
+      }
+      continue;
+    }
+    out.push({ path: '', problem: 'Unsupported instruction; original preserved', original: x });
+  }
+  return out.map((x) => ({ ...x, variables: { ...vars, ...m.variables, ...x.variables } }));
+}
+export function diagnostics(j) {
+  const a = [];
+  if (!j) return a;
+  const s = [j];
+  while (s.length) {
+    const v = s.pop();
+    if (!v || typeof v !== 'object') continue;
+    if (v.resourceType === 'OperationOutcome') a.push(...(v.issue || []));
+    for (const x of Object.values(v)) if (x && typeof x === 'object') s.push(x);
+  }
+  return a;
+}
+export function inspect(row, base) {
+  const j = fhirOf(row), refs = [], files = [], issues = diagnostics(j);
+  let records = 0;
+  const source = row.responseURL || row.url || base;
+  function add(value, kind, path, mime = '') {
+    const r = { value, kind, path, mime, source: row.id, sourceURL: source };
+    try { r.url = path.startsWith('markup.') ? new URL(value, source).href : resourceURL(value, source, base); } catch (e) { r.error = String(e.message); }
+    refs.push(r);
+  }
+  function embedded(data, mime, path) {
+    if (typeof data === 'string') {
+      const clean = data.replace(/\s/g, '');
+      try { atob(clean); } catch (e) { issues.push({ severity: 'warning', diagnostics: 'Invalid base64 at ' + path + ': ' + e.message }); return; }
+      files.push({ data: clean, mime: detectMime(clean, mime), path, source: row.id });
+    }
+  }
+  function markup(t, p) {
+    for (const m of t.matchAll(/\b(src|href|xlink:href)\s*=\s*["']([^"']+)["']/gi)) {
+      const x = m[2].replace(/&amp;/g, '&');
+      const path = 'markup.' + p + '.' + m[1];
+      if (x.startsWith('data:')) {
+        const d = x.match(/^data:([^;,]+);base64,(.*)$/s);
+        if (d) embedded(d[2], d[1], path);
+        else refs.push({ value: x, kind: 'inline data', source: row.id, path });
+      } else if (!x.startsWith('#')) {
+        add(x, m[1].toLowerCase() === 'src' ? 'attachment' : 'markup link', path);
+      }
+    }
+  }
+  if (j) {
+    const stack = [[j, '$']];
+    while (stack.length) {
+      const [v, p] = stack.pop();
+      if (!v || typeof v !== 'object') continue;
+      if (v.resourceType && v.resourceType !== 'Bundle' && v.resourceType !== 'OperationOutcome') records++;
+      if (typeof v.contentType === 'string' && typeof v.data === 'string') embedded(v.data, v.contentType, p + '.data');
+      if (v.resourceType === 'Binary' && typeof v.content === 'string') embedded(v.content, v.contentType, p + '.content');
+      for (const [k, x] of Object.entries(v)) {
+        const path = p + '.' + k;
+        if (typeof x === 'string') {
+          if (k === 'div' && /<[a-z]/i.test(x)) markup(x, path);
+          else if (k === 'reference') {
+            if (x.startsWith('#') || x.startsWith('urn:')) refs.push({ value: x, kind: 'local reference', path, source: row.id });
+            else add(x, 'reference', path);
+          } else if (k === 'fullUrl') add(x, 'fullUrl', path);
+          else if (k === 'url' && typeof v.relation === 'string') add(x, v.relation === 'next' ? 'next' : 'bundle link', path);
+          else if (k === 'url' && (v.contentType || v.size !== undefined || v.data !== undefined || v.title || v.hash || /(?:^|\.)(?:attachment|valueAttachment|photo)(?:\.\d+)?\.url$/.test(path))) {
+            add(x, 'attachment', path, v.contentType || (/\.photo(?:\.\d+)?\.url$/.test(path) ? 'image/*' : ''));
+          } else if (/^https?:\/\//i.test(x)) add(x, 'other URL', path);
+        } else if (x && typeof x === 'object') {
+          stack.push([x, path]);
+        }
+      }
+    }
+  } else if (row.rawBase64 && /^(text\/html|application\/xhtml\+xml|text\/xml|application\/xml|application\/fhir\+xml)/i.test(row.headers?.['content-type'] || '')) {
+    markup(textOf(row), '$body');
+  }
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    if (/^(text\/html|application\/xhtml\+xml|text\/xml|application\/xml)/i.test(f.mime)) {
+      markup(new TextDecoder().decode(bytesOf(f.data)), f.path);
+    }
+  }
+  const mime = row.headers?.['content-type'] || '';
+  if (row.savedAt && (!j || (j.resourceType === 'Binary' && !files.length)) && row.byteLength > 0) {
+    files.push({ data: row.rawBase64, mime: detectMime(row.rawBase64, mime), path: '$body', source: row.id });
+  }
+  return { refs, files, issues, records };
+}
+export async function run({ requests, settings, session, rows, signal, onUpdate = () => {}, fetcher = fetch }) {
+  const queue = [];
+  function add(x, parent = null, seen = new Set()) {
+    const row = {
+      kind: 'response',
+      id: uuid(),
+      parent,
+      stage: x.stage || 'Regular',
+      source: x.source || null,
+      sourcePath: x.sourcePath || null,
+      proposed: x.path,
+      label: x.label || '',
+      input: x.original || null,
+      variables: x.variables || {},
+      queuedAt: now(),
+      state: 'queued',
+      accept: x.accept || settings.accept,
+    };
+    rows.push(row);
+    queue.push({ x, row, seen });
+    onUpdate(row, 'queued');
+  }
+  for (const x of requests) add(typeof x === 'string' ? { path: x } : x);
+  for (let i = 0; i < queue.length; i++) {
+    const { x, row, seen } = queue[i];
+    if (signal?.aborted) {
+      row.state = 'not sent';
+      row.error = 'Stopped by user';
+      row.finishedAt = now();
+      onUpdate(row, 'finished');
+      continue;
+    }
+    try {
+      if (x.problem) throw Error(x.problem);
+      row.url = resolve(expand(x.path, { patient: session?.patient, ...x.variables }), settings.base);
+      if (row.parent && seen.has(row.url)) {
+        row.state = 'not sent';
+        row.error = 'Repeated pagination URL in same chain (cycle)';
+        row.finishedAt = now();
+        onUpdate(row, 'finished');
+        continue;
+      }
+      seen.add(row.url);
+      const h = { Accept: row.accept };
+      if (x.headers && typeof x.headers === 'object') {
+        for (const [k, v] of Object.entries(x.headers)) h[k] = String(v);
+      }
+      const same = session?.access && new URL(row.url).origin === new URL(session.base).origin;
+      if (same) h.Authorization = 'Bearer ' + session.access;
+      row.authentication = same ? 'active registered server token' : 'no bearer token for this destination';
+      const fetchOpts = { method: x.method || 'GET', headers: h, redirect: 'follow', cache: 'no-store', signal };
+      if (x.body != null && fetchOpts.method.toUpperCase() !== 'GET' && fetchOpts.method.toUpperCase() !== 'HEAD') {
+        fetchOpts.body = typeof x.body === 'string' ? x.body : JSON.stringify(x.body);
+        if (!h['Content-Type']) h['Content-Type'] = 'application/fhir+json';
+      }
+      row.sentAt = now();
+      row.state = 'sent';
+      onUpdate(row, 'sent');
+      const r = await fetcher(row.url, fetchOpts);
+      row.receivedAt = now();
+      row.status = r.status;
+      row.statusText = r.statusText;
+      row.responseURL = r.url || row.url;
+      row.redirected = r.redirected;
+      row.headers = Object.fromEntries(r.headers.entries());
+      row.state = 'receiving';
+      onUpdate(row, 'received');
+      const parts = [];
+      let size = 0;
+      let err;
+      try {
+        if (r.body && typeof r.body.getReader === 'function') {
+          const reader = r.body.getReader();
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) { parts.push(value); size += value.length; }
+          }
+        } else if (typeof r.arrayBuffer === 'function') {
+          const ab = new Uint8Array(await r.arrayBuffer());
+          parts.push(ab);
+          size = ab.length;
+        }
+      } catch (e) {
+        err = String(e.message || e);
+      }
+      const b = new Uint8Array(size);
+      let off = 0;
+      for (const part of parts) { b.set(part, off); off += part.length; }
+      row.rawBase64 = base64(b);
+      row.byteLength = size;
+      row.savedAt = now();
+      row.complete = !err;
+      row.state = err ? 'partial saved' : 'saved';
+      if (err) row.error = err;
+      let info;
+      try { info = inspect(row, settings.base); } catch (e) { row.inspectionError = String(e.message || e); info = { refs: [], files: [], issues: [], records: 0 }; }
+      row.issues = info.issues;
+      row.resourceCount = info.records;
+      row.references = info.refs;
+      row.fileCount = info.files.length;
+      onUpdate(row, 'saved', info);
+      if (settings.followNext && !err) {
+        for (const ref of info.refs.filter((v) => v.kind === 'next' && v.url)) {
+          add({ path: ref.url, stage: 'Next page', source: row.id, sourcePath: ref.path, accept: row.accept }, row.id, seen);
+        }
+      }
+    } catch (e) {
+      row.error = String(e.message || e);
+      row.state = row.sentAt ? 'failed' : 'not sent';
+    }
+    row.finishedAt = now();
+    onUpdate(row, 'finished');
+  }
+  return rows;
+}
+export function archiveParts(manifest, rows) {
+  return [JSON.stringify({ kind: 'manifest', format: 'hcooper-jsonl-v1', ...manifest }) + '\n', ...rows.map((r) => JSON.stringify(r) + '\n')];
 }

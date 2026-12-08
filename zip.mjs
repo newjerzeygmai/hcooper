@@ -1,94 +1,107 @@
-// zip.mjs — ARM64-safe, dependency-free ZIP builder (store mode, explicit little-endian unsigned 32-bit integers).
-// No TAR format. Every file is stored byte-exact with explicit uint32 math safe across ARM64 & x86_64.
-
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n >>> 0;
-    for (let k = 0; k < 8; k++) {
-      c = ((c & 1) !== 0) ? ((0xEDB88320 ^ (c >>> 1)) >>> 0) : (c >>> 1);
-    }
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-
-export function crc32(u8) {
-  let c = 0xFFFFFFFF >>> 0;
-  for (let i = 0; i < u8.length; i++) {
-    c = (CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8)) >>> 0;
-  }
-  return (c ^ 0xFFFFFFFF) >>> 0;
+// Self-contained, uncompressed ZIP writer (ZIP64 supported; ARM64-safe BigInt + uint32 math; no TAR).
+const enc = new TextEncoder();
+const table = Uint32Array.from({ length: 256 }, (_, i) => {
+  let c = i >>> 0;
+  for (let j = 0; j < 8; j++) c = (c & 1) ? ((0xedb88320 ^ (c >>> 1)) >>> 0) : (c >>> 1);
+  return c >>> 0;
+});
+export function crc32(b) {
+  let c = 0xffffffff >>> 0;
+  for (const v of b) c = (table[(c ^ v) & 255] ^ (c >>> 8)) >>> 0;
+  return (c ^ 0xffffffff) >>> 0;
 }
-
-function dosDateTime(d) {
-  const year = Math.max(1980, d.getFullYear());
-  const time = ((d.getHours() & 0x1F) << 11) | ((d.getMinutes() & 0x3F) << 5) | ((d.getSeconds() >>> 1) & 0x1F);
-  const date = (((year - 1980) & 0x7F) << 9) | (((d.getMonth() + 1) & 0x0F) << 5) | (d.getDate() & 0x1F);
-  return { time: time >>> 0, date: date >>> 0 };
+const block = (n) => new Uint8Array(n);
+const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+const U32 = 0xffffffffn;
+function extra(values) {
+  if (!values.length) return block(0);
+  const b = block(4 + 8 * values.length);
+  const v = view(b);
+  v.setUint16(0, 1, true);
+  v.setUint16(2, 8 * values.length, true);
+  values.forEach((x, i) => v.setBigUint64(4 + i * 8, x, true));
+  return b;
 }
-
-export function buildZip(files) {
-  const enc = new TextEncoder();
+export function makeZip(entries) {
   const parts = [];
   const central = [];
-  let offset = 0;
-
-  for (const f of files) {
-    const name = enc.encode(f.name);
-    const data = f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data);
-    const { time, date } = dosDateTime(f.date ? new Date(f.date) : new Date());
+  let offset = 0n;
+  let centralSize = 0n;
+  let count = 0n;
+  const d = new Date();
+  const date = (((Math.max(1980, Math.min(2107, d.getFullYear())) - 1980) & 0x7f) << 9) | (((d.getMonth() + 1) & 0x0f) << 5) | (d.getDate() & 0x1f);
+  const time = ((d.getHours() & 0x1f) << 11) | ((d.getMinutes() & 0x3f) << 5) | ((d.getSeconds() >>> 1) & 0x1f);
+  for (const e of entries) {
+    const name = enc.encode(e.name);
+    const data = typeof e.data === 'string' ? enc.encode(e.data) : e.data;
+    if (name.length > 65535) throw Error('ZIP format filename length exceeded: ' + e.name);
+    const size = BigInt(data.byteLength);
+    const big = size >= U32;
+    const offBig = offset >= U32;
     const crc = crc32(data);
-    const size = data.length >>> 0;
-    const nameLen = name.length >>> 0;
+    const le = extra(big ? [size, size] : []);
+    const ce = extra([...(big ? [size, size] : []), ...(offBig ? [offset] : [])]);
+    const h = block(30);
+    const v = view(h);
+    const c = block(46);
+    const w = view(c);
+    v.setUint32(0, 0x04034b50, true);
+    v.setUint16(4, big ? 45 : 20, true);
+    v.setUint16(6, 0x0800, true);
+    v.setUint16(10, time >>> 0, true);
+    v.setUint16(12, date >>> 0, true);
+    v.setUint32(14, crc, true);
+    v.setUint32(18, big ? 0xffffffff : Number(size), true);
+    v.setUint32(22, big ? 0xffffffff : Number(size), true);
+    v.setUint16(26, name.length, true);
+    v.setUint16(28, le.length, true);
 
-    const lh = new DataView(new ArrayBuffer(30));
-    lh.setUint32(0, 0x04034b50, true);
-    lh.setUint16(4, 20, true);
-    lh.setUint16(6, 0x0800, true); // UTF-8 filename flag
-    lh.setUint16(8, 0, true);      // Store method (uncompressed, byte-exact)
-    lh.setUint16(10, time, true);
-    lh.setUint16(12, date, true);
-    lh.setUint32(14, crc, true);
-    lh.setUint32(18, size, true);
-    lh.setUint32(22, size, true);
-    lh.setUint16(26, nameLen, true);
-    lh.setUint16(28, 0, true);
-    parts.push(new Uint8Array(lh.buffer), name, data);
+    w.setUint32(0, 0x02014b50, true);
+    w.setUint16(4, 45, true);
+    w.setUint16(6, big || offBig ? 45 : 20, true);
+    w.setUint16(8, 0x0800, true);
+    w.setUint16(12, time >>> 0, true);
+    w.setUint16(14, date >>> 0, true);
+    w.setUint32(16, crc, true);
+    w.setUint32(20, big ? 0xffffffff : Number(size), true);
+    w.setUint32(24, big ? 0xffffffff : Number(size), true);
+    w.setUint16(28, name.length, true);
+    w.setUint16(30, ce.length, true);
+    w.setUint32(42, offBig ? 0xffffffff : Number(offset), true);
 
-    const ch = new DataView(new ArrayBuffer(46));
-    ch.setUint32(0, 0x02014b50, true);
-    ch.setUint16(4, 20, true);
-    ch.setUint16(6, 20, true);
-    ch.setUint16(8, 0x0800, true); // UTF-8 filename flag
-    ch.setUint16(10, 0, true);
-    ch.setUint16(12, time, true);
-    ch.setUint16(14, date, true);
-    ch.setUint32(16, crc, true);
-    ch.setUint32(20, size, true);
-    ch.setUint32(24, size, true);
-    ch.setUint16(28, nameLen, true);
-    ch.setUint16(30, 0, true);
-    ch.setUint16(32, 0, true);
-    ch.setUint16(34, 0, true);
-    ch.setUint16(36, 0, true);
-    ch.setUint32(38, 0, true);
-    ch.setUint32(42, offset >>> 0, true);
-    central.push(new Uint8Array(ch.buffer), name);
-
-    offset = (offset + 30 + nameLen + size) >>> 0;
+    parts.push(h, name, le, data);
+    central.push(c, name, ce);
+    offset += BigInt(h.length + name.length + le.length) + size;
+    centralSize += BigInt(c.length + name.length + ce.length);
+    count++;
   }
-
-  const cdSize = central.reduce((s, u) => (s + u.length) >>> 0, 0);
-  const eocd = new DataView(new ArrayBuffer(22));
-  eocd.setUint32(0, 0x06054b50, true);
-  eocd.setUint16(4, 0, true);
-  eocd.setUint16(6, 0, true);
-  eocd.setUint16(8, files.length & 0xFFFF, true);
-  eocd.setUint16(10, files.length & 0xFFFF, true);
-  eocd.setUint32(12, cdSize >>> 0, true);
-  eocd.setUint32(16, offset >>> 0, true);
-  eocd.setUint16(20, 0, true);
-
-  return new Blob([...parts, ...central, new Uint8Array(eocd.buffer)], { type: 'application/zip' });
+  for (const p of central) parts.push(p);
+  const zip64 = count >= 65535n || offset >= U32 || centralSize >= U32;
+  if (zip64) {
+    const z = block(56);
+    const v = view(z);
+    const l = block(20);
+    const w = view(l);
+    v.setUint32(0, 0x06064b50, true);
+    v.setBigUint64(4, 44n, true);
+    v.setUint16(12, 45, true);
+    v.setUint16(14, 45, true);
+    v.setBigUint64(24, count, true);
+    v.setBigUint64(32, count, true);
+    v.setBigUint64(40, centralSize, true);
+    v.setBigUint64(48, offset, true);
+    w.setUint32(0, 0x07064b50, true);
+    w.setBigUint64(8, offset + centralSize, true);
+    w.setUint32(16, 1, true);
+    parts.push(z, l);
+  }
+  const e = block(22);
+  const v = view(e);
+  v.setUint32(0, 0x06054b50, true);
+  v.setUint16(8, Number(count >= 65535n ? 65535n : count), true);
+  v.setUint16(10, Number(count >= 65535n ? 65535n : count), true);
+  v.setUint32(12, Number(centralSize >= U32 ? U32 : centralSize), true);
+  v.setUint32(16, Number(offset >= U32 ? U32 : offset), true);
+  parts.push(e);
+  return new Blob(parts, { type: 'application/zip' });
 }
