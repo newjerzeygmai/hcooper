@@ -24,6 +24,7 @@ let selected = null;
 let displayStart = 0;
 let fileStart = 0;
 let refStart = 0;
+let rowPage = -1, refPage = -1, filePage = -1;
 let previewURL = null;
 let renderPending = false;
 let refTextView = false;
@@ -745,7 +746,7 @@ function render() {
   // All matching rows are preserved with zero count cap inside a scrollable table container.
   for (let idx = 0; idx < visible.length; idx++) {
     const r = visible[idx];
-    const rowNum = (r._index ?? idx) + 1;
+    const rowNum = ((r._index ?? rows.indexOf(r)) >= 0 ? (r._index ?? rows.indexOf(r)) : idx) + 1;
     const tr = el('tr');
     for (const v of [
       String(rowNum) + ' · ' + nj(r.sentAt || r.queuedAt),
@@ -1012,7 +1013,6 @@ renderFiles();
 finishLogin().catch((e) => status('Login error: ' + e.message));
 
 
-let rowPage = -1, refPage = -1, filePage = -1;
 on('prevRows', () => {
   const q = $('filter').value.toLowerCase();
   const n = rows.slice(displayStart).filter((r) => groupMatches(r, responseGroup)).filter((r) => !q || [r.url, r.proposed, r.status, r.id, r.error, JSON.stringify(r.issues || [])].join(' ').toLowerCase().includes(q)).length;
