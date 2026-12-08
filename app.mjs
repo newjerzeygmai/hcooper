@@ -1,5 +1,5 @@
 import { makeZip } from './zip.mjs';
-import { VERSION, defaults, now, uuid, base64, bytesOf, textOf, fhirOf, expand, parseInput, plan, inspect, standaloneImage, run } from './core.mjs';
+import { VERSION, defaults, now, uuid, base64, bytesOf, textOf, fhirOf, expand, parseInput, plan, standaloneImage, run, TIMEOUTS, UNFINISHED, RETRY_STATES } from './core.mjs';
 
 const $ = (id) => document.getElementById(id);
 const el = (t, txt) => { const n = document.createElement(t); if (txt != null) n.textContent = txt; return n; };
@@ -29,64 +29,121 @@ let previewURL = null;
 let renderPending = false;
 let refTextView = false;
 let dbPromise = null;
-let dbBuffer = [];
-let dbFlushTimer = null;
-let manifest = { id: uuid(), started: now(), version: VERSION, events: [] };
+let manifest = { id: uuid(), started: now(), version: VERSION, generated: 0, events: [] };
 let groups = { prog: { files: [], selected: null }, search: { files: [], selected: null } };
+
+const STORES = ['rows', 'meta', 'bodies', 'chunks', 'refs', 'files', 'filedata', 'occ'];
+const persistOn = () => typeof indexedDB !== 'undefined' && !!$('useIndexedDb')?.checked;
+const refIndex = new Map();
+const cleanRow = (r) => { const { _index, _live, _seen, rawBase64, references, ...rest } = r; return rest; };
 
 function openDb() {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolveDb) => {
     try {
-      const req = indexedDB.open(dbName, 1);
+      const req = indexedDB.open(dbName, 3);
       req.onupgradeneeded = () => {
         const db = req.result;
-        if (!db.objectStoreNames.contains('rows')) db.createObjectStore('rows', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+        const mk = (n, kp) => { if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: kp }); };
+        mk('rows', 'id'); mk('meta', 'key'); mk('bodies', 'id'); mk('chunks', 'key'); mk('refs', 'k'); mk('files', 'id'); mk('filedata', 'id');
+        if (!db.objectStoreNames.contains('occ')) db.createObjectStore('occ', { autoIncrement: true });
       };
       req.onsuccess = () => resolveDb(req.result);
       req.onerror = () => resolveDb(null);
-    } catch {
-      resolveDb(null);
-    }
+      req.onblocked = () => resolveDb(null);
+    } catch { resolveDb(null); }
   });
   return dbPromise;
 }
-
-function queueDbPersist(row) {
-  if (!$('useIndexedDb')?.checked) return;
-  dbBuffer.push(row);
-  if (dbFlushTimer) return;
-  dbFlushTimer = setTimeout(async () => {
-    dbFlushTimer = null;
-    const batch = dbBuffer.splice(0, dbBuffer.length);
-    if (!batch.length) return;
-    const db = await openDb();
-    if (!db) return;
+async function activeDb() { return $('useIndexedDb')?.checked ? openDb() : null; }
+async function dbWrite(ops) {
+  const db = await activeDb();
+  if (!db || !ops.length) return false;
+  return new Promise((resolve, reject) => {
+    let tx;
+    try { tx = db.transaction([...new Set(ops.map((o) => o[0]))], 'readwrite'); } catch (e) { reject(e); return; }
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error || new Error('IndexedDB write failed'));
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB write aborted (storage may be full)'));
     try {
-      const tx = db.transaction(['rows', 'meta'], 'readwrite');
-      const store = tx.objectStore('rows');
-      for (const item of batch) {
-        const clean = { ...item };
-        delete clean._index;
-        store.put(clean);
+      for (const [s, op, v] of ops) {
+        const os = tx.objectStore(s);
+        if (op === 'put') os.put(v); else if (op === 'add') os.add(v); else if (op === 'delete') os.delete(v); else if (op === 'clear') os.clear();
       }
-      tx.objectStore('meta').put({ key: 'manifest', value: manifest });
-    } catch {}
-  }, 250);
+    } catch (e) { try { tx.abort(); } catch {} reject(e); }
+  });
 }
-
+async function dbRead(storeName, how, arg) {
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const os = db.transaction(storeName, 'readonly').objectStore(storeName);
+      const rq = how === 'get' ? os.get(arg) : how === 'keys' ? os.getAllKeys() : how === 'range' ? os.getAll(arg) : os.getAll();
+      rq.onsuccess = () => resolve(rq.result);
+      rq.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
 async function clearDb() {
-  dbBuffer = [];
-  if (dbFlushTimer) { clearTimeout(dbFlushTimer); dbFlushTimer = null; }
   const db = await openDb();
   if (!db) return;
-  try {
-    const tx = db.transaction(['rows', 'meta'], 'readwrite');
-    tx.objectStore('rows').clear();
-    tx.objectStore('meta').clear();
-  } catch {}
+  await new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORES, 'readwrite');
+      for (const s of STORES) tx.objectStore(s).clear();
+      tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+    } catch { resolve(); }
+  });
+}
+const store = {
+  saveRow: (r) => dbWrite([['rows', 'put', cleanRow(r)]]),
+  saveRows: (rs) => dbWrite(rs.map((r) => ['rows', 'put', cleanRow(r)])),
+  saveChunk: (id, attempt, seq, bytes) => dbWrite([['chunks', 'put', { key: id + '|' + attempt + '|' + String(seq).padStart(8, '0'), id, attempt, seq, bytes }]]),
+  saveBody: (id, bytes) => dbWrite([['bodies', 'put', { id, bytes }]]),
+  clearChunks: (id) => dbWrite([['chunks', 'delete', IDBKeyRange.bound(id + '|', id + '|\uffff')]]),
+  saveManifest: () => dbWrite([['meta', 'put', { key: 'manifest', value: manifest }]]),
+  async saveExtract(row, added) {
+    const ops = [];
+    for (const r of added.refs || []) { const { occ, ...rest } = r; ops.push(['refs', 'put', rest]); }
+    for (const o of added.occ || []) ops.push(['occ', 'add', o]);
+    for (const f of added.files || []) { const { data, ...meta } = f; ops.push(['files', 'put', meta], ['filedata', 'put', { id: f.id, data }]); }
+    const ok = await dbWrite(ops);
+    if (ok) for (const f of added.files || []) { delete f.data; f._inDb = true; }
+    return ok;
+  },
+};
+async function loadBody(row) {
+  const rec = await dbRead('bodies', 'get', row.id);
+  return rec && rec.bytes ? base64(rec.bytes) : null;
+}
+async function withBody(row) {
+  if (row.rawBase64 != null || !row.bodyStored) return row;
+  const b = await loadBody(row);
+  return b == null ? row : { ...row, rawBase64: b };
+}
+async function fileData(f) {
+  if (f.data != null) return f.data;
+  const rec = await dbRead('filedata', 'get', f.id);
+  return rec && rec.data != null ? rec.data : '';
+}
+async function partialAttempts(id) {
+  const list = (await dbRead('chunks', 'range', IDBKeyRange.bound(id + '|', id + '|\uffff'))) || [];
+  const by = new Map();
+  for (const c of list) { if (!by.has(c.attempt)) by.set(c.attempt, []); by.get(c.attempt).push(c.bytes); }
+  return [...by].map(([attempt, ps]) => {
+    const n = ps.reduce((s, p) => s + p.length, 0);
+    const b = new Uint8Array(n);
+    let o = 0;
+    for (const p of ps) { b.set(p, o); o += p.length; }
+    return { attempt, bytes: n, rawBase64: base64(b) };
+  });
+}
+async function occurrenceMap() {
+  const occ = new Map();
+  if (persistOn()) for (const o of (await dbRead('occ', 'all')) || []) { if (!occ.has(o.k)) occ.set(o.k, []); occ.get(o.k).push([o.s, o.p]); }
+  return occ;
 }
 
 function deepCloneReq(x) {
@@ -134,7 +191,7 @@ function connection() {
   $('grant').textContent = 'Requested: ' + c.scope + '\nGranted: ' + (session?.scope || '(not supplied)') + (session?.expires ? ' · expires ' + nj(session.expires) + (expired ? ' [EXPIRED]' : '') : '');
 }
 function disable() {
-  for (const id of ['connect', 'runEditor', 'runAll', 'runTerms', 'fetchRun', 'follow', 'attachments', 'pictures', 'next', 'retry', 'fresh', 'metadata', 'newArchive', 'applySettings', 'resetProfile', 'clearConn']) {
+  for (const id of ['resume', 'retryStalled', 'reprocess', 'connect', 'runEditor', 'runAll', 'runTerms', 'fetchRun', 'follow', 'attachments', 'pictures', 'next', 'retry', 'fresh', 'metadata', 'newArchive', 'applySettings', 'resetProfile', 'clearConn']) {
     $(id).disabled = busy;
   }
   $('stop').disabled = !busy;
@@ -195,19 +252,14 @@ for (const g of ['prog', 'search']) {
     const picked = Array.from(input.files || []);
     try {
       let n = 0;
-      for (const f of picked) {
-        st.files.push({ id: uuid(), name: f.name, text: await f.text(), active: true });
-        n++;
-      }
+      for (const f of picked) { st.files.push({ id: uuid(), name: f.name, text: await f.text(), active: true }); n++; }
       if (st.files.length) { st.selected = st.files.at(-1).id; $(g + 'Editor').value = st.files.at(-1).text; }
       renderInputs(g);
       $(g + 'Status').textContent = 'Loaded ' + n + ' file(s): ' + picked.map((f) => f.name).join(', ');
     } catch (err) {
       $(g + 'Status').textContent = 'Upload error: ' + err.message;
       status('Upload error: ' + err.message);
-    } finally {
-      input.value = '';
-    }
+    } finally { input.value = ''; }
   };
   function store(isNew) {
     const t = $(g + 'Editor').value;
@@ -420,15 +472,13 @@ async function finishLogin() {
   }
 }
 
-on('stop', () => { controller?.abort(); status('Stop requested. Queued unsent requests halted immediately; saved responses remain in archive.'); });
+on('stop', () => { controller?.abort(); status('Pause requested. In-flight partial bytes and all queued requests are preserved; use Resume unfinished to continue.'); });
 on('disconnect', () => { controller?.abort(); session = null; sessionStorage.removeItem(txKey); connection(); status('Disconnected. Responses retained.'); });
 
-let liveStart = 0;
-let liveSeen = 0;
 let responseGroup = 'all';
 
 function rawView(r) {
-  if (r.rawBase64 == null) return JSON.stringify(r, null, 2);
+  if (r.rawBase64 == null) return JSON.stringify(cleanRow(r), null, 2);
   const mime = r.headers?.['content-type'] || '';
   if (/^(image\/|application\/pdf|application\/octet-stream)/i.test(mime)) return '[binary ' + mime + ', ' + (r.byteLength ?? 0).toLocaleString() + ' bytes; use Download original selected body or the Files section]';
   const txt = textOf(r);
@@ -439,65 +489,106 @@ function rawView(r) {
 }
 
 function liveBlock(r) {
-  return '\n--- ' + (r.stage || '') + ' · ' + nj(r.receivedAt || r.finishedAt) + ' · ' + (r.status ?? r.state) + ' ---\n' + (r.url || r.proposed || '') + '\n' + rawView(r) + '\n';
+  let body = r.rawBase64 != null ? rawView(r) : '';
+  if (body.length > 200000) body = body.slice(0, 200000) + '\n[... display preview truncated; the full response is saved]';
+  return '\n--- ' + (r.stage || '') + ' · ' + nj(r.receivedAt || r.finishedAt) + ' · ' + r.state + ' ' + (r.status ?? '') + ' ---\n' + (r.url || r.proposed || '') + (r.error ? '\nNOTE: ' + r.error : '') + '\n' + body + '\n';
 }
 
 function paintLive() {
   if ($('pauseLive').checked) return;
   const box = $('live');
-  const all = rows.filter((r) => r.savedAt || (r.finishedAt && !r.receivedAt));
-  const end = all.length;
-  if (liveSeen > end) liveSeen = 0;
   let added = '';
-  for (const r of all.slice(Math.max(liveSeen, liveStart))) added += liveBlock(r);
-  if (added) box.value += added;
-  liveSeen = end;
-  if ($('autoScroll').checked) box.scrollTop = box.scrollHeight;
-  $('liveNote').textContent = end + ' completed response / failure rows · full original bodies preserved (no display limit).';
+  for (const r of rows) {
+    if (!(r._live || (r.finishedAt && !r._seen))) continue;
+    added += r._live || liveBlock(r);
+    r._live = null;
+    r._seen = true;
+  }
+  if (added) {
+    box.value = box.value.length > 1500000 ? box.value.slice(-1000000) + added : box.value + added;
+    if ($('autoScroll').checked) box.scrollTop = box.scrollHeight;
+  }
+  $('liveNote').textContent = rows.filter((r) => r.finishedAt).length + ' finished rows · the live window keeps only the most recent ~1 MB preview; every full response is saved.';
 }
 
-on('clearLive', () => { liveStart = liveSeen = rows.filter((r) => r.savedAt || (r.finishedAt && !r.receivedAt)).length; $('live').value = ''; });
-on('restoreLive', () => { liveSeen = liveStart = 0; $('live').value = ''; paintLive(); });
+on('clearLive', () => { for (const r of rows) { r._live = null; if (r.finishedAt) r._seen = true; } $('live').value = ''; });
+on('restoreLive', () => { for (const r of rows) delete r._seen; $('live').value = ''; paintLive(); });
 on('expandLive', () => $('live').classList.toggle('expand'));
 $('pauseLive').onchange = paintLive;
 
 function update(row, phase, info) {
+  const added = { refs: [], files: [], occ: [] };
+  if (phase === 'queued') manifest.generated = (manifest.generated || 0) + 1;
   if (info) {
+    const touched = new Set();
+    const mem = !persistOn();
     for (const r of info.refs) {
-      const k = (r.source || '') + '|' + (r.kind || '') + '|' + (r.url || r.value || '') + '|' + (r.path || '');
-      if (!seenRefKeys.has(k)) {
-        seenRefKeys.add(k);
-        refs.push(r);
+      const key = (r.kind || '') + '|' + (r.url || r.value || '');
+      let en = refIndex.get(key);
+      if (!en) {
+        en = { k: key, kind: r.kind, value: r.value, url: r.url, mime: r.mime, error: r.error, source: r.source, path: r.path, n: 0 };
+        if (mem) en.occ = [];
+        refIndex.set(key, en);
+        refs.push(en);
       }
+      en.n++;
+      if (mem) en.occ.push([row.id, r.path]);
+      added.occ.push({ k: key, s: row.id, p: r.path });
+      touched.add(en);
     }
+    added.refs = [...touched];
     for (const f of info.files) {
       const byteLen = f._bytes ?? bytesOf(f.data).length;
       const k = (f.source || '') + '|' + (f.path || '') + '|' + (f.mime || '') + '|' + byteLen + '|' + (f.data || '').slice(0, 64);
-      if (!seenFileKeys.has(k)) {
-        seenFileKeys.add(k);
-        files.push({ ...f, _bytes: byteLen, id: uuid() });
-      }
+      if (!seenFileKeys.has(k)) { seenFileKeys.add(k); const o = { ...f, _bytes: byteLen, id: uuid(), k }; files.push(o); added.files.push(o); }
     }
     if (/\/metadata(?:[?#]|$)/.test(row.url || '')) {
       const j = fhirOf(row);
       if (j?.resourceType === 'CapabilityStatement') cap = j;
     }
   }
-  if (phase === 'saved' || phase === 'finished' || phase === 'stopped') {
-    queueDbPersist(row);
+  if (phase === 'saved') row._live = liveBlock(row);
+  if (phase === 'sent') status('Receiving · attempt ' + row.attemptCount + ' · ' + row.url);
+  if (phase === 'waiting') status('Recovery queue: ' + info.pending + ' request(s) waiting. Next retry in ' + Math.ceil(info.left / 1000) + ' s. Use Pause and preserve to stop.');
+  if (phase === 'finished' && RETRY_STATES.has(row.state)) {
+    status(row.state + ' · ' + (row.error || 'HTTP ' + row.status) + ' · moved to recovery queue (nothing discarded). Use "Retry stalled" to complete it.');
   }
   schedule();
+  return added;
 }
 
-async function execute(requests, stage, { remember = false, publicOnly = false } = {}) {
-  if (busy) throw Error('Stop the current run first.');
-  if (session?.expires && Date.now() >= session.expires && !publicOnly) {
-    connection();
-    throw Error('Session token has expired. Connect again.');
+async function verify() {
+  const unfinished = rows.filter((r) => UNFINISHED.has(r.state));
+  const noState = rows.filter((r) => !r.state);
+  let notPersisted = [], bodiesMissing = [];
+  const db = await activeDb();
+  if (db) {
+    const rk = new Set((await dbRead('rows', 'keys')) || []);
+    const bk = new Set((await dbRead('bodies', 'keys')) || []);
+    notPersisted = rows.filter((r) => !rk.has(r.id));
+    bodiesMissing = rows.filter((r) => r.bodyStored && !bk.has(r.id));
   }
-  if (!session && !publicOnly) throw Error('Connect first.');
-  if (!requests.length) {
-    status(stage + ': no matching requests to send. See the reference inventory or selected files.');
+  const noBody = rows.filter((r) => r.byteLength > 0 && r.rawBase64 == null && !r.bodyStored);
+  const ok = !unfinished.length && !noState.length && !notPersisted.length && !bodiesMissing.length && !noBody.length;
+  const counts = {};
+  for (const r of rows) counts[r.state || 'NO_STATE'] = (counts[r.state || 'NO_STATE'] || 0) + 1;
+  const summary = (ok ? 'VERIFIED: ' : 'ATTENTION: ') + rows.length + ' requests recorded (' + (manifest.generated ?? rows.length) + ' generated this archive). Unfinished ' + unfinished.length +
+    ' · no outcome ' + noState.length + ' · not in storage ' + notPersisted.length + ' · body missing ' + (bodiesMissing.length + noBody.length) + '. ' +
+    Object.entries(counts).map(([k, v]) => k + ' ' + v).join(', ') + (db ? '' : ' (IndexedDB off: nothing is persisted)');
+  return { ok, unfinished, noState, notPersisted, bodiesMissing, noBody, summary };
+}
+
+async function execute(requests, stage, { remember = false, publicOnly = false, resume = [], noFetch = false, autoRetry = false } = {}) {
+  if (busy) throw Error('Stop the current run first.');
+  if (!publicOnly && !noFetch) {
+    if (session?.expires && Date.now() >= session.expires) {
+      connection();
+      throw Error('Session token has expired. Connect again, then Resume.');
+    }
+    if (!session) throw Error('Connect first.');
+  }
+  if (!requests.length && !resume.length) {
+    status(stage + ': nothing to do.');
     event('empty stage', { stage });
     return;
   }
@@ -506,28 +597,40 @@ async function execute(requests, stage, { remember = false, publicOnly = false }
   busy = true;
   controller = new AbortController();
   disable();
+  const persistent = !!(await activeDb());
+  if (!persistent && $('useIndexedDb').checked) event('storage unavailable', { note: 'IndexedDB could not be opened; results held in memory only' });
   event('stage started', {
-    stage,
-    settings: c,
-    count: requests.length,
-    requestedScope: c.scope,
-    grantedScope: session?.scope,
+    stage, settings: c, count: requests.length, resumed: resume.length,
+    requestedScope: c.scope, grantedScope: session?.scope,
     inputs: {
       programming: groups.prog.files.filter((f) => f.active).map((f) => ({ name: f.name, text: f.text })),
       search: groups.search.files.filter((f) => f.active).map((f) => ({ name: f.name, text: f.text })),
-      programEditor: $('progEditor').value,
-      searchEditor: $('searchEditor').value,
-      terms: $('terms').value,
-      templates: $('templates').value,
-      fetchEditor: $('fetchEditor').value,
+      programEditor: $('progEditor').value, searchEditor: $('searchEditor').value,
+      terms: $('terms').value, templates: $('templates').value, fetchEditor: $('fetchEditor').value,
     },
   });
   const start = rows.length;
   try {
-    await run({ requests: requests.map((x) => ({ ...x, stage })), settings: c, session, rows, signal: controller.signal, onUpdate: update });
-    status(stage + ' ended · ' + (rows.length - start) + ' request rows added.');
+    if (!persistent && $('useIndexedDb').checked) status('WARNING: browser storage (IndexedDB) could not be opened. Results are held in memory only.');
+    await store.saveManifest().catch((e) => status('WARNING: could not save manifest: ' + (e.message || e)));
+    const doRun = () => run({
+      requests: requests.map((x) => ({ ...x, stage })), resume, settings: c, session, rows,
+      signal: controller.signal, onUpdate: update, store, evict: persistent, loadBody, noFetch, autoRetry,
+      timeouts: TIMEOUTS,
+    });
+    if (typeof navigator !== 'undefined' && navigator.locks) {
+      const got = await navigator.locks.request('hcooper-run', { ifAvailable: true }, async (lock) => { if (!lock) return false; await doRun(); return true; });
+      if (!got) throw Error('Another HCooper tab or window is already running a retrieval. Pause or close it first.');
+    } else await doRun();
+    const v = await verify();
+    status(stage + ' ended · ' + (rows.length - start) + ' new rows. ' + v.summary + (v.unfinished.length ? ' → use Retry stalled / Resume unfinished.' : ''));
+    if (v.unfinished.length) responseGroup = 'unfinished';
+  } catch (e) {
+    if (e && e.fromStore) status('STORAGE ERROR: ' + (e.message || e) + '. Nothing was discarded; unfinished requests stay queued in memory and storage. Free browser storage or download the archive, then Resume.');
+    else throw e;
   } finally {
     event('stage ended', { stage, count: rows.length - start });
+    store.saveManifest().catch(() => {});
     busy = false;
     controller = null;
     disable();
@@ -572,7 +675,7 @@ function refQueue(mode) {
       map.set(r.url, { path: r.url, source: r.source, sourcePath: r.path, label: r.kind, accept: r.mime || (mode === 'Pictures' ? 'image/*,*/*;q=0.8' : cfg().accept) });
     }
   }
-  $('refStatus').textContent = mode + ': ' + matches.length + ' reference occurrences, ' + map.size + ' distinct URLs queued. ' + (repeat ? 'Previously attempted URLs included.' : 'Previously attempted URLs excluded from this queue only.');
+  $('refStatus').textContent = mode + ': ' + matches.length + ' unique destinations, ' + map.size + ' distinct URLs queued. ' + (repeat ? 'Previously attempted URLs included.' : 'Previously attempted URLs excluded from this queue only.');
   return [...map.values()];
 }
 
@@ -586,90 +689,112 @@ on('allUrls', () => {
 });
 on('retry', () => execute(rows.filter((r) => r.error || r.inspectionError || r.status >= 400).map((r) => ({ path: r.url || r.proposed, source: r.id, accept: r.accept, label: 'Retry exact request' })), 'Retry'));
 
-function readableArchiveObject() {
-  return {
-    manifest: { ...manifest, exportedAt: now(), settings: cfg() },
-    counts: {
-      total: rows.length,
-      sent: rows.filter((r) => r.sentAt).length,
-      received: rows.filter((r) => r.receivedAt).length,
-      saved: rows.filter((r) => r.savedAt).length,
-      references: refs.length,
-      files: files.length,
-    },
-    entries: rows.map((r) => {
-      const copy = { ...r };
-      delete copy._index;
-      if (r.rawBase64 != null) {
-        const parsed = fhirOf(r);
-        if (parsed) copy.decodedBody = parsed;
-        else copy.decodedText = textOf(r);
-      }
-      return copy;
-    }),
-  };
-}
-
-function downloadReadableJson() {
-  const name = 'hcooper_readable_' + stamp() + '_' + manifest.id + '.json';
-  const indent = $('prettyJson')?.checked ? 2 : 0;
-  const o = readableArchiveObject();
-  const parts = ['{"manifest":' + JSON.stringify(o.manifest, null, indent) + ',"counts":' + JSON.stringify(o.counts, null, indent) + ',"entries":['];
-  o.entries.forEach((e, i) => parts.push((i ? ',' : '') + JSON.stringify(e, null, indent)));
-  parts.push(']}');
-  save(name, new Blob(parts, { type: 'application/json;charset=utf-8' }));
-  status('Readable JSON exported with ' + rows.length + ' complete request rows.');
-}
-
-function archive() {
-  const m = {
-    ...manifest,
-    exportedAt: now(),
-    settings: cfg(),
-    inputs: {
-      programming: groups.prog.files,
-      search: groups.search.files,
-      programEditor: $('progEditor').value,
-      searchEditor: $('searchEditor').value,
-      terms: $('terms').value,
-      templates: $('templates').value,
-      fetchEditor: $('fetchEditor').value,
-    },
-    counts: {
-      queued: rows.length,
-      sent: rows.filter((r) => r.sentAt).length,
-      received: rows.filter((r) => r.receivedAt).length,
-      saved: rows.filter((r) => r.savedAt).length,
-    },
-  };
-  const lines = [JSON.stringify({ kind: 'manifest', format: 'hcooper-jsonl-v1', ...m }) + '\n'];
-  for (const r of rows) {
-    const clean = { ...r };
-    delete clean._index;
-    lines.push(JSON.stringify(clean) + '\n');
+async function saveStream(name, type, gen) {
+  if (typeof window.showSaveFilePicker === 'function') {
+    try {
+      const h = await window.showSaveFilePicker({ suggestedName: name });
+      const w = await h.createWritable();
+      for await (const piece of gen()) await w.write(piece);
+      await w.close();
+      return { how: 'streamed straight to disk' };
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw Error('Save cancelled');
+    }
   }
-  return new Blob(lines, { type: 'application/x-ndjson' });
+  const parts = [];
+  for await (const p of gen()) parts.push(p);
+  const blob = new Blob(parts, { type });
+  save(name, blob);
+  return { how: 'downloaded', blob };
+}
+
+const binaryMime = (m) => /^(image\/|application\/pdf|application\/octet-stream)/i.test(m || '');
+async function* readableGen() {
+  const indent = $('prettyJson')?.checked ? 2 : 0;
+  const counts = { total: rows.length, sent: rows.filter((r) => r.sentAt).length, received: rows.filter((r) => r.receivedAt).length, saved: rows.filter((r) => r.savedAt).length, unfinished: rows.filter((r) => UNFINISHED.has(r.state)).length, uniqueReferenceDestinations: refs.length, files: files.length };
+  yield '{"manifest":' + JSON.stringify({ ...manifest, exportedAt: now(), settings: cfg() }, null, indent) + ',"counts":' + JSON.stringify(counts, null, indent) + ',"entries":[';
+  let first = true;
+  for (const r of rows) {
+    const full = await withBody(r);
+    const copy = cleanRow(full);
+    if (full.rawBase64 != null) {
+      copy.rawBase64 = full.rawBase64;
+      if (!binaryMime(full.headers?.['content-type'])) {
+        const parsed = fhirOf(full);
+        if (parsed) copy.decodedBody = parsed; else copy.decodedText = textOf(full);
+      }
+    }
+    if (!r.complete && r.partialBytes) copy.partialAttempts = await partialAttempts(r.id);
+    yield (first ? '' : ',') + JSON.stringify(copy, null, indent);
+    first = false;
+  }
+  yield ']}';
+}
+
+async function downloadReadableJson() {
+  const name = 'hcooper_readable_' + stamp() + '_' + manifest.id + '.json';
+  const res = await saveStream(name, 'application/json;charset=utf-8', readableGen);
+  status('Readable JSON ' + res.how + ': ' + rows.length + ' rows (complete and partial).');
+}
+
+function archiveManifest() {
+  return {
+    ...manifest, exportedAt: now(), settings: cfg(),
+    inputs: { programming: groups.prog.files, search: groups.search.files, programEditor: $('progEditor').value, searchEditor: $('searchEditor').value, terms: $('terms').value, templates: $('templates').value, fetchEditor: $('fetchEditor').value },
+    counts: { queued: rows.length, sent: rows.filter((r) => r.sentAt).length, received: rows.filter((r) => r.receivedAt).length, saved: rows.filter((r) => r.savedAt).length, unfinished: rows.filter((r) => UNFINISHED.has(r.state)).length },
+  };
+}
+async function* archiveGen() {
+  yield JSON.stringify({ kind: 'manifest', format: 'hcooper-jsonl-v1', ...archiveManifest() }) + '\n';
+  for (const r of rows) {
+    const full = await withBody(r);
+    const o = cleanRow(full);
+    if (full.rawBase64 != null) o.rawBase64 = full.rawBase64;
+    if (!r.complete && r.partialBytes) o.partialAttempts = await partialAttempts(r.id);
+    yield JSON.stringify(o) + '\n';
+  }
+  const occ = await occurrenceMap();
+  for (const x of refs) { const { occ: mem, ...rest } = x; yield JSON.stringify({ kind: 'reference-entry', ref: rest, occurrences: mem || occ.get(x.k) || [] }) + '\n'; }
 }
 
 async function download() {
   const name = 'hcooper_' + stamp() + '_' + manifest.id + '.jsonl';
-  const b = archive();
-  save(name, b);
-  try {
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer())), (v) => v.toString(16).padStart(2, '0')).join('');
-    save(name + '.sha256', hash + '  ' + name + '\n', 'text/plain');
-    status('Master JSONL exported with ' + rows.length + ' current request rows and SHA-256.');
-  } catch (e) {
-    status('Archive downloaded; checksum failed: ' + e.message);
-  }
+  const res = await saveStream(name, 'application/x-ndjson', archiveGen);
+  let msg = 'Master JSONL (complete + partial data) ' + res.how + ': ' + rows.length + ' rows.';
+  if (res.blob && res.blob.size < 268435456) {
+    try {
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await res.blob.arrayBuffer())), (v) => v.toString(16).padStart(2, '0')).join('');
+      save(name + '.sha256', hash + '  ' + name + '\n', 'text/plain');
+      msg += ' SHA-256 saved.';
+    } catch (e) { msg += ' Checksum failed: ' + e.message; }
+  } else if (res.blob) msg += ' (archive too large to hash in browser)';
+  status(msg);
 }
 
 on('downloadReadableJson', downloadReadableJson);
 on('downloadReadableJson2', downloadReadableJson);
 on('download', download);
 on('download2', download);
-on('downloadErrors', () => save('Errors_and_Warnings_' + stamp() + '.json', JSON.stringify(rows.filter((r) => r.error || r.inspectionError || r.status >= 400 || r.issues?.length).map((r) => { const c = { ...r }; delete c._index; return { ...c, decodedBody: fhirOf(r) }; }), null, 2), 'application/json'));
-on('downloadRefs', () => save('Returned_References_' + stamp() + '.json', JSON.stringify(refs, null, 2), 'application/json'));
+on('downloadErrors', async () => {
+  const out = [];
+  for (const r of rows.filter((x) => x.error || x.inspectionError || x.status >= 400 || x.issues?.length || UNFINISHED.has(x.state))) {
+    const full = await withBody(r);
+    out.push({ ...cleanRow(full), decodedBody: fhirOf(full) });
+  }
+  save('Errors_Warnings_Unfinished_' + stamp() + '.json', JSON.stringify(out, null, 2), 'application/json');
+});
+async function* refsGen() {
+  const occ = await occurrenceMap();
+  yield '[';
+  let first = true;
+  for (const r of refs) {
+    const { occ: mem, ...rest } = r;
+    yield (first ? '' : ',') + JSON.stringify({ ...rest, occurrences: mem || occ.get(r.k) || [] }) + '\n';
+    first = false;
+  }
+  yield ']';
+}
+on('downloadRefs', async () => { const res = await saveStream('Returned_References_' + stamp() + '.json', 'application/json', refsGen); status('Reference inventory ' + res.how + ': ' + refs.length + ' unique destinations with every source occurrence [source row id, JSON path].'); });
 
 on('newArchive', async () => {
   if (!confirm('Start a new archive? Download the current one first. This clears the current in-memory and IndexedDB records.')) return;
@@ -677,16 +802,16 @@ on('newArchive', async () => {
   refs = [];
   files = [];
   seenRefKeys.clear();
+  refIndex.clear();
   seenFileKeys.clear();
   original = [];
   cap = null;
   selected = null;
   displayStart = fileStart = refStart = 0;
-  manifest = { id: uuid(), started: now(), version: VERSION, events: [] };
+  manifest = { id: uuid(), started: now(), version: VERSION, generated: 0, events: [] };
   await clearDb();
   $('viewer').value = '';
   $('live').value = '';
-  liveSeen = liveStart = 0;
   $('preview').replaceChildren();
   render();
   renderRefs();
@@ -712,33 +837,39 @@ function schedule() {
       render();
       renderRefs();
       renderFiles();
-    }, 180);
+    }, 400);
   }
 }
 
 function render() {
   paintLive();
+  const cnt = {};
+  let sent = 0, received = 0, saved = 0, errs = 0, h200 = 0, h400 = 0, h403 = 0, h404 = 0, w200 = 0, oth = 0, recs = 0, bytes = 0, unf = 0;
+  for (const r of rows) {
+    cnt[r.state] = (cnt[r.state] || 0) + 1;
+    if (UNFINISHED.has(r.state)) unf++;
+    if (r.sentAt) sent++;
+    if (r.receivedAt) received++;
+    if (r.savedAt) saved++;
+    if (r.error) errs++;
+    const s = r.status;
+    if (s === 200) { h200++; if (r.issues?.length) w200++; } else if (s === 400) h400++; else if (s === 403) h403++; else if (s === 404) h404++; else if (s) oth++;
+    recs += r.resourceCount || 0;
+    bytes += r.byteLength || 0;
+  }
   const stats = [
-    ['Queued', rows.length],
-    ['Sent', rows.filter((r) => r.sentAt).length],
-    ['Received', rows.filter((r) => r.receivedAt).length],
-    ['Saved', rows.filter((r) => r.savedAt).length],
-    ['Not sent', rows.filter((r) => r.state === 'not sent').length],
-    ['Network / local errors', rows.filter((r) => r.error).length],
-    ['HTTP 200', rows.filter((r) => r.status === 200).length],
-    ['HTTP 400', rows.filter((r) => r.status === 400).length],
-    ['HTTP 403', rows.filter((r) => r.status === 403).length],
-    ['HTTP 404', rows.filter((r) => r.status === 404).length],
-    ['200 warnings', rows.filter((r) => r.status === 200 && r.issues?.length).length],
-    ['Other HTTP', rows.filter((r) => r.status && ![200, 400, 403, 404].includes(r.status)).length],
-    ['Record occurrences', rows.reduce((s, r) => s + (r.resourceCount || 0), 0)],
-    ['References', refs.length],
-    ['Files', files.length],
-    ['Pictures', files.filter((f) => standaloneImage('', f.mime)).length],
-    ['Bytes received', rows.reduce((s, r) => s + (r.byteLength || 0), 0).toLocaleString()],
+    ['Requests', rows.length], ['Unfinished', unf],
+    ['QUEUED', cnt.QUEUED || 0], ['RECEIVING', cnt.RECEIVING || 0], ['PARTIAL', cnt.PARTIAL || 0], ['STALLED', cnt.STALLED || 0],
+    ['RETRY_PENDING', cnt.RETRY_PENDING || 0], ['RAW_SAVED', cnt.RAW_SAVED || 0], ['PROCESSING_ERROR', cnt.PROCESSING_ERROR || 0],
+    ['429_THROTTLED', cnt['429_THROTTLED'] || 0], ['COMPLETED', cnt.COMPLETED || 0], ['200_EMPTY', cnt['200_EMPTY'] || 0],
+    ['400_INVALID', cnt['400_INVALID'] || 0], ['403_DENIED', cnt['403_DENIED'] || 0],
+    ['Sent', sent], ['Received', received], ['Saved', saved], ['Errors', errs],
+    ['HTTP 200', h200], ['HTTP 400', h400], ['HTTP 403', h403], ['HTTP 404', h404], ['200 warnings', w200], ['Other HTTP', oth],
+    ['Record occurrences', recs], ['Unique reference destinations', refs.length], ['Files', files.length],
+    ['Pictures', files.filter((f) => standaloneImage('', f.mime)).length], ['Bytes received', bytes.toLocaleString()],
   ];
   for (const id of ['topMetrics', 'searchMetrics']) {
-    $(id).textContent = stats.filter(([k]) => k !== 'Bytes received').map(([k, v]) => k + ' ' + v).join(' · ');
+    $(id).textContent = stats.filter(([k, v]) => k !== 'Bytes received' && (v || ['Requests', 'Unfinished', 'COMPLETED'].includes(k))).map(([k, v]) => k + ' ' + v).join(' · ');
   }
   renderResponseGroups();
   const m = $('metrics');
@@ -757,7 +888,7 @@ function render() {
   const pageSize = 300;
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   if (rowPage >= totalPages) rowPage = totalPages - 1;
-  const visible = rowPage < 0 ? filtered : filtered.slice(rowPage * pageSize, (rowPage + 1) * pageSize);
+  const visible = rowPage < 0 ? filtered.slice(-pageSize) : filtered.slice(rowPage * pageSize, (rowPage + 1) * pageSize);
   const tbody = $('ledger');
   tbody.replaceChildren();
   // All matching rows are preserved with zero count cap inside a scrollable table container.
@@ -769,9 +900,9 @@ function render() {
       String(rowNum) + ' · ' + nj(r.sentAt || r.queuedAt),
       r.stage,
       r.url || r.proposed,
-      r.status !== undefined ? r.status + ' / ' + (r.byteLength ?? 'receiving') : r.state,
+      (r.state || '') + (r.status !== undefined ? ' · ' + r.status + ' / ' + (r.byteLength ?? r.partialBytes ?? 'receiving') : ''),
       (r.resourceCount ?? '') + ' / ' + (r.fileCount ?? ''),
-      r.error || r.inspectionError || r.issues?.map((i) => (i.details?.coding || []).map((c) => c.code + ': ' + c.display).join('; ') + ' ' + (i.diagnostics || '')).join('\n') || '',
+      [r.error || r.inspectionError || r.issues?.map((i) => (i.details?.coding || []).map((c) => c.code + ': ' + c.display).join('; ') + ' ' + (i.diagnostics || '')).join('\n') || '', r.attemptCount > 1 ? 'attempts ' + r.attemptCount : '', r.nextRetryAt > 0 ? 'retry after ' + nj(r.nextRetryAt) : ''].filter(Boolean).join(' · '),
     ]) {
       const td = el('td', String(v ?? ''));
       tr.append(td);
@@ -779,13 +910,13 @@ function render() {
     tr.children[2].className = 'url';
     const td = el('td');
     const b = el('button', 'View');
-    b.onclick = () => { selected = r; $('viewer').value = rawView(r); $('viewer').scrollTop = 0; };
+    b.onclick = async () => { selected = r; $('viewer').value = rawView(await withBody(r)); $('viewer').scrollTop = 0; };
     td.append(b);
     tr.append(td);
     tbody.append(tr);
   }
-  const pageLabel = rowPage < 0 ? 'all pages' : ('page ' + (rowPage + 1) + ' of ' + totalPages);
-  $('ledgerNote').textContent = 'Showing ' + visible.length + ' of ' + filtered.length + ' matching rows (' + pageLabel + '; total ' + rows.length + ' rows preserved; no display or retrieval limit).';
+  const pageLabel = rowPage < 0 ? 'latest page, auto-follows new rows' : ('page ' + (rowPage + 1) + ' of ' + totalPages);
+  $('ledgerNote').textContent = 'Showing ' + visible.length + ' of ' + filtered.length + ' matching rows (' + pageLabel + '; all ' + rows.length + ' rows stay stored and exportable; use Previous/Next to page).';
 }
 
 $('filter').oninput = () => schedule();
@@ -796,15 +927,16 @@ on('expandLedger', () => $('ledgerScroll').classList.toggle('expand'));
 on('clearViewer', () => { selected = null; $('viewer').value = ''; });
 on('expandViewer', () => $('viewer').classList.toggle('expand'));
 on('copyViewer', () => navigator.clipboard.writeText($('viewer').value));
-on('downloadSelectedJson', () => {
+on('downloadSelectedJson', async () => {
   if (!selected) throw Error('Select a response first.');
-  const obj = { ...selected, decodedBody: fhirOf(selected) ?? textOf(selected) };
-  delete obj._index;
+  const full = await withBody(selected);
+  const obj = { ...cleanRow(full), rawBase64: full.rawBase64, decodedBody: fhirOf(full) ?? textOf(full) };
   save('response_' + selected.id + '_readable.json', JSON.stringify(obj, null, 2), 'application/json');
 });
-on('downloadRaw', () => {
+on('downloadRaw', async () => {
   if (!selected?.savedAt) throw Error('Select a saved response.');
-  save('response_' + selected.id + '.bin', bytesOf(selected.rawBase64 || ''), selected.headers?.['content-type'] || 'application/octet-stream');
+  const full = await withBody(selected);
+  save('response_' + selected.id + '.bin', bytesOf(full.rawBase64 || ''), selected.headers?.['content-type'] || 'application/octet-stream');
 });
 
 const REF_ROW_HEIGHT = 36;
@@ -845,7 +977,7 @@ function renderRefs() {
     const d = el('div');
     d.className = 'fileRow';
     d.style.height = REF_ROW_HEIGHT + 'px';
-    d.append(el('span', '#' + (refStart + i + 1) + ' · ' + r.kind + ' · ' + r.value));
+    d.append(el('span', '#' + (refStart + i + 1) + ' · ' + r.kind + ' · ×' + (r.n || 1) + ' · ' + r.value));
     if (r.url && /^https?:/i.test(r.url)) {
       const b = el('button', 'Fetch');
       b.onclick = () => execute([{ path: r.url, source: r.source, sourcePath: r.path }], 'Fetch').catch((e) => status(e.message));
@@ -891,11 +1023,11 @@ function extension(m) {
 function fileName(f) {
   return f.source + '_' + f.id + '.' + extension(f.mime);
 }
-function showPreview(f) {
+async function showPreview(f) {
   if (previewURL) URL.revokeObjectURL(previewURL);
   const box = $('preview');
   box.replaceChildren(el('p', fileName(f) + ' · ' + f.mime));
-  const bytes = bytesOf(f.data);
+  const bytes = bytesOf(await fileData(f));
   if (/^image\//i.test(f.mime)) {
     previewURL = URL.createObjectURL(new Blob([bytes], { type: f.mime }));
     const img = el('img');
@@ -920,9 +1052,9 @@ function renderFiles() {
   const filePageSize = 200;
   const fileTotalPages = Math.max(1, Math.ceil(baseFiles.length / filePageSize));
   if (filePage >= fileTotalPages) filePage = fileTotalPages - 1;
-  const all = filePage < 0 ? baseFiles : baseFiles.slice(filePage * filePageSize, (filePage + 1) * filePageSize);
-  const filePageLabel = filePage < 0 ? 'all pages' : ('page ' + (filePage + 1) + ' of ' + fileTotalPages);
-  box.append(el('p', 'Showing ' + all.length + ' of ' + baseFiles.length + ' files & pictures (' + filePageLabel + '; total ' + files.length + '; no display limit).'));
+  const all = filePage < 0 ? baseFiles.slice(-filePageSize) : baseFiles.slice(filePage * filePageSize, (filePage + 1) * filePageSize);
+  const filePageLabel = filePage < 0 ? 'latest page' : ('page ' + (filePage + 1) + ' of ' + fileTotalPages);
+  box.append(el('p', 'Showing ' + all.length + ' of ' + baseFiles.length + ' files & pictures (' + filePageLabel + '; all ' + files.length + ' stay stored).'));
   for (const f of all) {
     const d = el('div');
     d.className = 'fileRow';
@@ -932,7 +1064,7 @@ function renderFiles() {
     const v = el('button', 'Preview');
     v.onclick = () => showPreview(f);
     const b = el('button', 'Download');
-    b.onclick = () => save(fileName(f), bytesOf(f.data), f.mime);
+    b.onclick = async () => save(fileName(f), bytesOf(await fileData(f)), f.mime);
     d.append(v, b);
     box.append(d);
   }
@@ -941,7 +1073,7 @@ on('clearFileDisplay', () => { fileStart = files.length; renderFiles(); });
 on('showFiles', () => { fileStart = 0; filePage = -1; renderFiles(); });
 on('clearPreview', () => { if (previewURL) URL.revokeObjectURL(previewURL); $('preview').replaceChildren(); });
 
-function fileZip(mode) {
+async function fileZip(mode) {
   const snapshot = files.filter((f) => mode === 'all' || (mode === 'pictures') === standaloneImage('', f.mime));
   const index = [];
   const entries = [];
@@ -949,7 +1081,7 @@ function fileZip(mode) {
     const pic = standaloneImage('', f.mime);
     const ext = extension(f.mime);
     const name = (pic ? 'Pictures/' : 'Documents/' + ext.toUpperCase() + '/') + fileName(f);
-    const data = bytesOf(f.data);
+    const data = bytesOf(await fileData(f));
     entries.push({ name, data });
     index.push({ name, mime: f.mime, bytes: data.length, source: f.source, path: f.path, sourceURL: rows.find((r) => r.id === f.source)?.url });
   }
@@ -971,15 +1103,17 @@ const responseGroups = [
   ['404', 'HTTP 404'],
   ['other', 'Other HTTP'],
   ['network', 'Network / unsent'],
+  ['unfinished', 'Unfinished'],
 ];
 function groupMatches(r, g) {
   if (g === 'all') return true;
   if (g === '200warnings') return r.status === 200 && !!r.issues?.length;
   if (g === 'other') return !!r.status && ![200, 400, 403, 404].includes(r.status);
   if (g === 'network') return !r.status;
+  if (g === 'unfinished') return UNFINISHED.has(r.state);
   return r.status === Number(g);
 }
-function responseZip(group) {
+async function responseZip(group) {
   const snapshot = rows.filter((r) => groupMatches(r, group));
   const entries = [];
   const index = [];
@@ -989,16 +1123,15 @@ function responseZip(group) {
     const stem = 'Responses/' + String(rowIdx).padStart(6, '0') + '_' + r.id;
     const mime = r.headers?.['content-type'] || '';
     const name = stem + '.' + extension(mime);
-    if (r.rawBase64 != null) {
-      entries.push({ name, data: bytesOf(r.rawBase64) });
-      const parsed = fhirOf(r);
+    const full = await withBody(r);
+    if (full.rawBase64 != null) {
+      entries.push({ name, data: bytesOf(full.rawBase64) });
+      const parsed = fhirOf(full);
       if (parsed) {
         entries.push({ name: stem + '_readable.json', data: JSON.stringify(parsed, null, 2) });
       }
     }
-    const meta = { body: r.rawBase64 != null ? name : null, ...r };
-    delete meta.rawBase64;
-    delete meta._index;
+    const meta = { body: full.rawBase64 != null ? name : null, ...cleanRow(r) };
     index.push(meta);
   }
   entries.push({ name: 'Response_index.json', data: JSON.stringify(index, null, 2) });
@@ -1016,7 +1149,7 @@ function renderResponseGroups() {
     b.onclick = () => { responseGroup = key; render(); };
     const z = el('button', 'ZIP');
     z.title = 'Download all ' + label + ' responses (original + readable JSON)';
-    z.onclick = () => { try { responseZip(key); } catch (e) { status('ZIP error: ' + e.message); } };
+    z.onclick = () => responseZip(key).catch((e) => status('ZIP error: ' + e.message));
     d.append(b, z);
     box.append(d);
   }
@@ -1025,48 +1158,59 @@ function renderResponseGroups() {
 async function restoreFromDb() {
   const db = await openDb();
   if (!db || rows.length) return;
-  const get = (store, key) => new Promise((res) => {
-    try {
-      const os = db.transaction(store, 'readonly').objectStore(store);
-      const rq = key ? os.get(key) : os.getAll();
-      rq.onsuccess = () => res(rq.result);
-      rq.onerror = () => res(null);
-    } catch { res(null); }
-  });
-  const all = (await get('rows')) || [];
-  if (!all.length) return;
-  const m = (await get('meta', 'manifest'))?.value;
-  all.sort((x, y) => String(x.queuedAt).localeCompare(String(y.queuedAt)));
+  const saved = (await dbRead('rows', 'all')) || [];
+  if (!saved.length) return;
+  const m = (await dbRead('meta', 'get', 'manifest'))?.value;
   if (m) manifest = m;
-  const base = cfg().base;
-  for (const r of all) {
+  saved.sort((x, y) => String(x.queuedAt).localeCompare(String(y.queuedAt)));
+  for (const r of saved) {
+    if (r.attemptCount === undefined) {
+      r.attemptCount = r.sentAt ? 1 : 0;
+      r.attempts = r.attempts || [];
+      if (r.rawBase64) {
+        await dbWrite([['bodies', 'put', { id: r.id, bytes: bytesOf(r.rawBase64) }]]);
+        r.bodyStored = true;
+        delete r.rawBase64;
+      }
+      if (r.status === undefined) r.state = r.sentAt ? 'RETRY_PENDING' : 'QUEUED';
+      else if (r.complete === false) r.state = 'PARTIAL';
+      else if (r.inspectionError) r.state = 'PROCESSING_ERROR';
+      else r.state = r.status >= 500 ? 'RETRY_PENDING' : r.status === 429 ? '429_THROTTLED' : r.status === 400 ? '400_INVALID' : r.status === 403 ? '403_DENIED' : r.status >= 400 ? r.status + '_CLIENT_ERROR' : !r.byteLength ? '200_EMPTY' : 'COMPLETED';
+      if (!UNFINISHED.has(r.state)) r.finishedAt = r.finishedAt || now();
+      r.req = r.req || { path: r.proposed };
+      await dbWrite([['rows', 'put', cleanRow(r)]]);
+    }
+    if (r.state === 'RECEIVING') r.state = 'PARTIAL';
+    r._seen = true;
     r._index = rows.length;
     rows.push(r);
-    if (!r.savedAt) continue;
-    try {
-      const info = inspect(r, base);
-      for (const x of info.refs) {
-        const k = (x.source || '') + '|' + (x.kind || '') + '|' + (x.url || x.value || '') + '|' + (x.path || '');
-        if (!seenRefKeys.has(k)) { seenRefKeys.add(k); refs.push(x); }
-      }
-      for (const f of info.files) {
-        const byteLen = bytesOf(f.data).length;
-        const k = (f.source || '') + '|' + (f.path || '') + '|' + (f.mime || '') + '|' + byteLen + '|' + (f.data || '').slice(0, 64);
-        if (!seenFileKeys.has(k)) { seenFileKeys.add(k); files.push({ ...f, _bytes: byteLen, id: uuid() }); }
-      }
-    } catch {}
   }
-  event('restored from IndexedDB', { rows: all.length });
-  status('Restored ' + all.length + ' saved rows from IndexedDB. Download the archive to keep them.');
+  for (const x of (await dbRead('refs', 'all')) || []) { refIndex.set(x.k, x); refs.push(x); }
+  for (const f of (await dbRead('files', 'all')) || []) { seenFileKeys.add(f.k); files.push(f); }
+  const unf = rows.filter((r) => UNFINISHED.has(r.state)).length;
+  status('Restored ' + rows.length + ' saved requests (' + unf + ' unfinished) from browser storage. ' + (unf ? 'Connect, then press Resume unfinished.' : ''));
   render(); renderRefs(); renderFiles();
 }
+
+on('resume', () => execute([], 'Resume', { resume: rows.filter((r) => UNFINISHED.has(r.state)) }));
+on('retryStalled', () => {
+  const rs = rows.filter((r) => RETRY_STATES.has(r.state) || r.state === '401_UNAUTHORIZED');
+  for (const r of rs) if (!(r.state === '429_THROTTLED' && r.nextRetryAt > Date.now())) r.nextRetryAt = 0;
+  return execute([], 'Retry stalled', { resume: rs });
+});
+on('reprocess', () => execute([], 'Reprocess saved', { resume: rows.filter((r) => r.state === 'RAW_SAVED' || r.state === 'PROCESSING_ERROR'), noFetch: true }));
+on('verify', async () => {
+  const v = await verify();
+  status(v.summary);
+  if (v.unfinished.length) { responseGroup = 'unfinished'; render(); }
+});
 
 connection();
 disable();
 render();
 renderRefs();
 renderFiles();
-restoreFromDb().catch(() => {});
+restoreFromDb().catch((e) => status('Restore error: ' + e.message));
 finishLogin().catch((e) => status('Login error: ' + e.message));
 
 
@@ -1080,7 +1224,8 @@ on('nextRows', () => {
   if (rowPage >= 0) {
     const q = $('filter').value.toLowerCase();
     const n = rows.slice(displayStart).filter((r) => groupMatches(r, responseGroup)).filter((r) => !q || [r.url, r.proposed, r.status, r.id, r.error, JSON.stringify(r.issues || [])].join(' ').toLowerCase().includes(q)).length;
-    rowPage = Math.min(Math.max(0, Math.ceil(n / 300) - 1), rowPage + 1);
+    const last = Math.max(0, Math.ceil(n / 300) - 1);
+    rowPage = rowPage + 1 >= last ? -1 : rowPage + 1;
   }
   render();
 });

@@ -14,10 +14,14 @@
     <h1>hcooper <small>unrestricted · fixed</small></h1>
     <div class="bar">
       <button id="connect" class="primary">Connect</button>
-      <button id="stop">Stop</button>
+      <button id="stop">Pause and preserve</button>
+      <button id="resume" class="primary">Resume unfinished</button>
+      <button id="retryStalled">Retry stalled</button>
+      <button id="reprocess">Reprocess saved raw</button>
+      <button id="verify">Verify all accounted for</button>
       <button id="disconnect">Disconnect</button>
       <button id="downloadReadableJson" class="primary">Download Readable JSON</button>
-      <button id="download" class="primary">Download Master JSONL</button>
+      <button id="download" class="primary">Download complete + partial (JSONL)</button>
       <button id="newArchive">New archive</button>
       <button id="clearInputs">Clear all inputs</button>
     </div>
@@ -168,7 +172,7 @@
     <button id="showAll">Restore full display</button><button id="prevRows">Previous</button><button id="nextRows">Next</button>
     <button id="expandLedger">Expand table window</button>
     <button id="downloadReadableJson2" class="primary">Download Readable JSON</button>
-    <button id="download2" class="primary">Download Master JSONL</button>
+    <button id="download2" class="primary">Download complete + partial (JSONL)</button>
   </div>
   <div class="bar" id="responseGroups"></div>
   <div class="scroll expanding-table" id="ledgerScroll">

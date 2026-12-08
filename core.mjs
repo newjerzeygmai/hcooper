@@ -214,130 +214,344 @@ export function inspect(row, base) {
   }
   return { refs, files, issues, records };
 }
-export async function run({ requests, settings, session, rows, signal, onUpdate = () => {}, fetcher = fetch }) {
+export const TIMEOUTS = { headerMs: 120000, idleMs: 120000 };
+export const BACKOFF = [5000, 10000, 30000, 60000, 120000, 300000];
+export const RETRY_STATES = new Set(['STALLED', 'PARTIAL', 'RETRY_PENDING', '429_THROTTLED']);
+export const UNFINISHED = new Set(['QUEUED', 'RECEIVING', 'PARTIAL', 'STALLED', 'RETRY_PENDING', 'RAW_SAVED', 'PROCESSING_ERROR', '429_THROTTLED', '401_UNAUTHORIZED']);
+export function classify(row) {
+  const s = row.status;
+  if (s === 429) return '429_THROTTLED';
+  if (s === 401) return '401_UNAUTHORIZED';
+  if (s === 400) return '400_INVALID';
+  if (s === 403) return '403_DENIED';
+  if (s >= 500) return 'RETRY_PENDING';
+  if (s >= 400) return s + '_CLIENT_ERROR';
+  if (s >= 300) return 'HTTP_' + s;
+  if (!row.byteLength) return '200_EMPTY';
+  return null;
+}
+export function retryAfterMs(h) {
+  if (!h) return null;
+  const n = Number(h);
+  if (Number.isFinite(n)) return Math.max(0, n * 1000);
+  const d = Date.parse(h);
+  return Number.isNaN(d) ? null : Math.max(0, d - Date.now());
+}
+function sleepMs(ms, signal, tick) {
+  return new Promise((resolve) => {
+    const end = Date.now() + ms;
+    let t;
+    const done = () => { clearTimeout(t); signal?.removeEventListener('abort', done); resolve(); };
+    signal?.addEventListener('abort', done, { once: true });
+    const step = () => {
+      const left = end - Date.now();
+      if (left <= 0 || signal?.aborted) return done();
+      tick?.(left);
+      t = setTimeout(step, Math.min(1000, left));
+    };
+    step();
+  });
+}
+const STORE_FNS = ['saveRow', 'saveRows', 'saveChunk', 'saveBody', 'clearChunks', 'saveExtract'];
+export async function run({ requests = [], resume = [], settings, session, rows, signal, onUpdate = () => {}, fetcher = fetch, store = {}, timeouts = {}, backoff = BACKOFF, evict = false, noFetch = false, autoRetry = false, loadBody = async () => null }) {
+  const S = {};
+  for (const k of STORE_FNS) {
+    const fn = store[k] || (async () => false);
+    S[k] = async (...a) => { try { return await fn(...a); } catch (err) { if (err && typeof err === 'object') err.fromStore = true; throw err; } };
+  }
+  const headerMs = timeouts.headerMs ?? TIMEOUTS.headerMs;
+  const idleMs = timeouts.idleMs ?? TIMEOUTS.idleMs;
   const queue = [];
+  const retrying = new Set();
   const sessionOrigin = session?.base ? new URL(session.base).origin : '';
+  const delayFor = (n) => backoff[Math.min(Math.max(n, 1) - 1, backoff.length - 1)];
+
   function add(x, parent = null, seen = new Set()) {
     const row = {
-      kind: 'response',
-      id: uuid(),
-      parent,
-      stage: x.stage || 'Regular',
-      source: x.source || null,
-      sourcePath: x.sourcePath || null,
-      proposed: x.path,
-      label: x.label || '',
-      input: x.original || null,
-      variables: x.variables || {},
-      queuedAt: now(),
-      state: 'queued',
-      accept: x.accept || settings.accept,
+      kind: 'response', id: uuid(), parent,
+      stage: x.stage || 'Regular', source: x.source || null, sourcePath: x.sourcePath || null,
+      proposed: x.path, label: x.label || '', input: x.original || null, variables: x.variables || {},
+      queuedAt: now(), state: 'QUEUED', accept: x.accept || settings.accept,
+      req: { path: x.path, method: x.method || 'GET', headers: x.headers || null, body: x.body ?? null },
+      attemptCount: 0, attempts: [],
     };
     row._index = rows.length;
     rows.push(row);
-    queue.push({ x, row, seen });
+    const e = { x, row, seen, todo: 'fetch' };
+    queue.push(e);
     onUpdate(row, 'queued');
+    return e;
   }
-  for (const x of requests) add(typeof x === 'string' ? { path: x } : x);
-  for (let i = 0; i < queue.length; i++) {
-    const { x, row, seen } = queue[i];
-    if (signal?.aborted) {
-      for (let j = i; j < queue.length; j++) {
-        const rem = queue[j].row;
-        if (!rem.finishedAt) {
-          rem.state = 'not sent';
-          rem.error = 'Stopped by user';
-          rem.finishedAt = now();
-        }
-      }
-      onUpdate(row, 'stopped');
-      break;
+  function adopt(row) {
+    const x = { ...(row.req || {}), path: row.proposed ?? row.req?.path, variables: row.variables || {}, stage: row.stage, source: row.source, sourcePath: row.sourcePath, label: row.label, accept: row.accept };
+    if (row.state === 'RAW_SAVED' || row.state === 'PROCESSING_ERROR') {
+      queue.push({ x, row, seen: new Set(), todo: 'process' });
+    } else if (RETRY_STATES.has(row.state)) {
+      const e = { x, row, seen: new Set(), todo: null };
+      if (!(row.state === '429_THROTTLED' && row.nextRetryAt > Date.now())) row.nextRetryAt = 0;
+      retrying.add(e);
+      queue.push(e);
+    } else {
+      queue.push({ x, row, seen: new Set(), todo: 'fetch' });
     }
+  }
+
+  async function setRetry(e, retryAfter) {
+    const { row } = e;
+    const d = retryAfter != null ? retryAfter : delayFor(row.attemptCount);
+    row.nextRetryAt = Date.now() + d;
+    e.todo = null;
+    retrying.add(e);
+    onUpdate(row, 'finished');
+    await S.saveRow(row);
+  }
+  async function terminal(row, att, state, msg) {
+    row.state = state;
+    if (msg) row.error = msg;
+    row.finishedAt = now();
+    if (att) { att.endedAt = now(); att.state = state; if (msg) att.error = msg; }
+    onUpdate(row, 'finished');
+    await S.saveRow(row);
+  }
+  async function failed(e, att, why, err, size) {
+    const { row } = e;
+    row.error = String(err?.message || err);
+    att.error = row.error; att.reason = why; att.endedAt = now(); att.bytes = size;
+    if (why === 'user') {
+      row.state = row.status !== undefined ? 'PARTIAL' : 'QUEUED';
+      att.state = row.state;
+      if (row.state === 'QUEUED') e.todo = 'fetch';
+      onUpdate(row, 'stopped');
+      await S.saveRow(row);
+      return;
+    }
+    row.state = (why === 'header-timeout' || why === 'idle-timeout') ? 'STALLED' : (size > 0 ? 'PARTIAL' : 'RETRY_PENDING');
+    att.state = row.state;
+    await setRetry(e, null);
+  }
+
+  async function attempt(e) {
+    const { x, row } = e;
+    const n = (row.attemptCount || 0) + 1;
+    row.attemptCount = n;
+    const att = { n, startedAt: now() };
+    row.attempts.push(att);
+    for (const k of ['status', 'statusText', 'headers', 'byteLength', 'receivedAt', 'savedAt', 'complete', 'error', 'processingError', 'inspectionError', 'responseURL', 'redirected', 'nextRetryAt', 'partialBytes', 'finishedAt']) delete row[k];
+    delete row.rawBase64;
+    row.bodyStored = false;
+    let url;
     try {
       if (x.problem) throw Error(x.problem);
-      row.url = resolve(expand(x.path, { patient: session?.patient, ...x.variables }), settings.base);
-      if (row.parent && seen.has(row.url)) {
-        row.state = 'not sent';
-        row.error = 'Repeated pagination URL in same chain (cycle)';
-        row.finishedAt = now();
-        onUpdate(row, 'finished');
-        continue;
+      url = resolve(expand(x.path, { patient: session?.patient, ...x.variables }), settings.base);
+      row.url = url;
+      if (!e.seenAdded) {
+        if (row.parent && e.seen.has(url)) throw Error('Repeated pagination URL in same chain (cycle)');
+        e.seen.add(url);
+        e.seenAdded = true;
       }
-      seen.add(row.url);
-      const h = { Accept: row.accept };
-      if (x.headers && typeof x.headers === 'object') {
-        for (const [k, v] of Object.entries(x.headers)) h[k] = String(v);
-      }
-      const same = Boolean(session?.access && sessionOrigin && new URL(row.url).origin === sessionOrigin);
-      if (same) h.Authorization = 'Bearer ' + session.access;
-      if (same && session.expires && Date.now() >= session.expires) throw Error('Session token expired; reconnect');
-      row.authentication = same ? 'active registered server token' : 'no bearer token for this destination';
-      const fetchOpts = { method: x.method || 'GET', headers: h, redirect: 'follow', cache: 'no-store', signal };
-      if (x.body != null && fetchOpts.method.toUpperCase() !== 'GET' && fetchOpts.method.toUpperCase() !== 'HEAD') {
-        fetchOpts.body = typeof x.body === 'string' ? x.body : JSON.stringify(x.body);
-        if (!h['Content-Type']) h['Content-Type'] = 'application/fhir+json';
-      }
-      row.sentAt = now();
-      row.state = 'sent';
-      onUpdate(row, 'sent');
-      const r = await fetcher(row.url, fetchOpts);
-      row.receivedAt = now();
-      row.status = r.status;
-      row.statusText = r.statusText;
-      row.responseURL = r.url || row.url;
-      row.redirected = r.redirected;
-      row.headers = Object.fromEntries(r.headers.entries());
-      row.state = 'receiving';
-      onUpdate(row, 'received');
-      const parts = [];
-      let size = 0;
-      let err;
-      try {
-        if (r.body && typeof r.body.getReader === 'function') {
-          const reader = r.body.getReader();
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (value) { parts.push(value); size += value.length; }
+    } catch (err) {
+      return terminal(row, att, 'INVALID_REQUEST', String(err.message || err));
+    }
+    const h = { Accept: row.accept };
+    if (x.headers && typeof x.headers === 'object') for (const [k, v] of Object.entries(x.headers)) h[k] = String(v);
+    const same = Boolean(session?.access && sessionOrigin && new URL(url).origin === sessionOrigin);
+    if (same && session.expires && Date.now() >= session.expires) {
+      row.state = '401_UNAUTHORIZED';
+      row.error = 'Session token expired; reconnect, then Resume';
+      att.state = row.state; att.endedAt = now();
+      onUpdate(row, 'finished');
+      return S.saveRow(row);
+    }
+    if (same) h.Authorization = 'Bearer ' + session.access;
+    row.authentication = same ? 'active registered server token' : 'no bearer token for this destination';
+    const method = (x.method || 'GET').toUpperCase();
+    const opts = { method, headers: h, redirect: 'follow', cache: 'no-store' };
+    if (x.body != null && method !== 'GET' && method !== 'HEAD') {
+      opts.body = typeof x.body === 'string' ? x.body : JSON.stringify(x.body);
+      if (!h['Content-Type']) h['Content-Type'] = 'application/fhir+json';
+    }
+    const ac = new AbortController();
+    opts.signal = ac.signal;
+    let reason = null, timer = null;
+    const abortWith = (r) => { if (!reason) { reason = r; ac.abort(); } };
+    const onUser = () => abortWith('user');
+    if (signal?.aborted) onUser(); else signal?.addEventListener('abort', onUser, { once: true });
+    const arm = (ms, r) => { clearTimeout(timer); timer = setTimeout(() => abortWith(r), ms); };
+    const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', onUser); };
+    row.sentAt = row.sentAt || now();
+    att.sentAt = now();
+    row.state = 'RECEIVING';
+    onUpdate(row, 'sent');
+    let r;
+    try {
+      arm(headerMs, 'header-timeout');
+      r = await fetcher(url, opts);
+    } catch (err) {
+      cleanup();
+      return failed(e, att, reason || 'network', err, 0);
+    }
+    row.receivedAt = now();
+    row.status = r.status;
+    row.statusText = r.statusText;
+    row.responseURL = r.url || url;
+    row.redirected = r.redirected;
+    row.headers = Object.fromEntries(r.headers.entries());
+    att.status = r.status;
+    try { await S.saveRow(row); } catch (err) { cleanup(); throw err; }
+    onUpdate(row, 'received');
+    arm(idleMs, 'idle-timeout');
+    const parts = [];
+    let size = 0, seq = 0, err = null;
+    try {
+      if (r.body && typeof r.body.getReader === 'function') {
+        const reader = r.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.length) {
+            parts.push(value); size += value.length;
+            await S.saveChunk(row.id, n, seq++, value);
           }
-        } else if (typeof r.arrayBuffer === 'function') {
-          const ab = new Uint8Array(await r.arrayBuffer());
-          parts.push(ab);
-          size = ab.length;
+          arm(idleMs, 'idle-timeout');
         }
-      } catch (e) {
-        err = String(e.message || e);
+      } else if (typeof r.arrayBuffer === 'function') {
+        const ab = new Uint8Array(await r.arrayBuffer());
+        if (ab.length) { parts.push(ab); size = ab.length; await S.saveChunk(row.id, n, seq++, ab); }
       }
-      const b = new Uint8Array(size);
-      let off = 0;
-      for (const part of parts) { b.set(part, off); off += part.length; }
-      row.rawBase64 = base64(b);
-      row.byteLength = size;
-      row.savedAt = now();
-      row.complete = !err;
-      row.state = err ? 'partial saved' : 'saved';
-      if (err) row.error = err;
-      let info;
-      try { info = inspect(row, settings.base); } catch (e) { row.inspectionError = String(e.message || e); info = { refs: [], files: [], issues: [], records: 0 }; }
+    } catch (e2) {
+      if (e2 && e2.fromStore) { cleanup(); throw e2; }
+      err = e2;
+    }
+    cleanup();
+    row.partialBytes = size;
+    att.bytes = size;
+    if (!err) {
+      const cl = row.headers['content-length'];
+      if (cl && !row.headers['content-encoding'] && Number.isFinite(Number(cl)) && Number(cl) !== size) {
+        err = Error('Incomplete transfer: ' + size + ' of ' + cl + ' bytes');
+        reason = reason || 'incomplete';
+      }
+    }
+    if (err) return failed(e, att, reason || 'network', err, size);
+    const bytes = new Uint8Array(size);
+    let off = 0;
+    for (const p of parts) { bytes.set(p, off); off += p.length; }
+    row.byteLength = size;
+    row.complete = true;
+    row.savedAt = now();
+    row.rawBase64 = base64(bytes);
+    att.endedAt = now();
+    row.bodyStored = !!(await S.saveBody(row.id, bytes));
+    row.state = 'RAW_SAVED';
+    await S.saveRow(row);
+    if (row.bodyStored) await S.clearChunks(row.id);
+    return finish(e);
+  }
+
+  async function finish(e) {
+    const { row } = e;
+    let retryAfter = null;
+    try {
+      if (row.rawBase64 == null && row.bodyStored) {
+        const b = await loadBody(row);
+        if (b == null) throw Error('Saved raw response is missing from storage');
+        row.rawBase64 = b;
+      }
+      const cls = classify(row);
+      let info = { refs: [], files: [], issues: [], records: 0 };
+      const ctype = getHeader(row.headers, 'content-type');
+      if (cls !== 'RETRY_PENDING' && cls !== '429_THROTTLED' && cls !== '401_UNAUTHORIZED' && cls !== '200_EMPTY') {
+        if (row.status < 300 && /json/i.test(ctype) && row.byteLength > 0 && !jsonOf(row)) throw Error('JSON decode failed; original response is saved');
+        info = inspect(row, settings.base);
+      }
       row.issues = info.issues;
       row.resourceCount = info.records;
-      row.references = info.refs;
+      row.referenceCount = info.refs.length;
       row.fileCount = info.files.length;
-      onUpdate(row, 'saved', info);
-      if (settings.followNext && !err && !signal?.aborted) {
-        for (const ref of info.refs.filter((v) => v.kind === 'next' && v.url)) {
-          add({ path: ref.url, stage: 'Next page', source: row.id, sourcePath: ref.path, accept: row.accept }, row.id, seen);
-        }
+      delete row.references;
+      delete row.processingError;
+      delete row.inspectionError;
+      const added = onUpdate(row, 'saved', info) || {};
+      await S.saveExtract(row, added);
+      if (row.status >= 400) {
+        const att = row.attempts[row.attempts.length - 1];
+        if (att) att.bodyPreview = textOf(row).slice(0, 2000);
       }
-    } catch (e) {
-      row.error = String(e.message || e);
-      row.state = row.sentAt ? 'failed' : 'not sent';
+      if (!cls && settings.followNext && !signal?.aborted) {
+        const fresh = [];
+        for (const ref of info.refs.filter((v) => v.kind === 'next' && v.url)) {
+          fresh.push(add({ path: ref.url, stage: 'Next page', source: row.id, sourcePath: ref.path, accept: row.accept }, row.id, e.seen).row);
+        }
+        if (fresh.length) await S.saveRows(fresh);
+      }
+      if (cls === 'RETRY_PENDING' || cls === '429_THROTTLED') {
+        row.state = cls;
+        retryAfter = cls === '429_THROTTLED' ? retryAfterMs(row.headers['retry-after']) : null;
+      } else if (cls === '401_UNAUTHORIZED') {
+        row.state = cls;
+        row.error = 'HTTP 401: reconnect, then Resume';
+        onUpdate(row, 'finished');
+      } else {
+        row.state = cls || 'COMPLETED';
+        row.finishedAt = now();
+        onUpdate(row, 'finished');
+      }
+    } catch (err) {
+      if (err && err.fromStore) throw err;
+      row.state = 'PROCESSING_ERROR';
+      row.processingError = row.inspectionError = String(err.message || err);
+      onUpdate(row, 'finished');
     }
-    row.finishedAt = now();
-    onUpdate(row, 'finished');
+    if (row.state === 'RETRY_PENDING' || row.state === '429_THROTTLED') await setRetry(e, retryAfter);
+    else await S.saveRow(row);
+    if (evict && row.bodyStored) delete row.rawBase64;
   }
+
+  const first = rows.length;
+  for (const x of requests) add(typeof x === 'string' ? { path: x } : x);
+  for (const r of resume) adopt(r);
+  await S.saveRows(rows.slice(first));
+
+  const eligible = (e) => e.todo && (!noFetch || e.todo === 'process');
+  let ptr = 0, fatal = null;
+  for (;;) {
+    if (signal?.aborted) break;
+    while (ptr < queue.length && !eligible(queue[ptr])) ptr++;
+    let e = null;
+    if (ptr < queue.length) e = queue[ptr];
+    else if (!noFetch && (autoRetry || resume.length || requests.length === 0) && retrying.size) {
+      const due = [...retrying].sort((a, b) => a.row.nextRetryAt - b.row.nextRetryAt)[0];
+      const wait = due.row.nextRetryAt - Date.now();
+      if (wait > 0) {
+        await sleepMs(wait, signal, (left) => onUpdate(due.row, 'waiting', { left, pending: retrying.size }));
+        if (signal?.aborted) break;
+      }
+      retrying.delete(due);
+      due.todo = 'fetch';
+      e = due;
+    }
+    if (!e) break;
+    const mode = e.todo;
+    e.todo = null;
+    try {
+      if (mode === 'process') await finish(e); else await attempt(e);
+    } catch (err) {
+      if (err && err.fromStore) {
+        if (e.row.state === 'RECEIVING') e.row.state = e.row.partialBytes ? 'PARTIAL' : 'QUEUED';
+        e.row.error = 'STORAGE ERROR: ' + (err.message || err);
+        fatal = err;
+        break;
+      }
+      e.row.state = 'PROCESSING_ERROR';
+      e.row.processingError = e.row.inspectionError = String(err?.message || err);
+      onUpdate(e.row, 'finished');
+      try { await S.saveRow(e.row); } catch {}
+    }
+  }
+  if (fatal) throw fatal;
   return rows;
 }
+
 export function archiveParts(manifest, rows) {
   return [JSON.stringify({ kind: 'manifest', format: 'hcooper-jsonl-v1', ...manifest }) + '\n', ...rows.map((r) => JSON.stringify(r) + '\n')];
 }
