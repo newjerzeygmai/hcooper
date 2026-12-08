@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https: http:; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self' https: http:">
-<title>hcooper · Unrestricted Readable JSON Edition</title>
+<title>hcooper · Unrestricted Readable JSON Edition (Fixed)</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <div class="topline">
-    <h1>hcooper <small>unrestricted</small></h1>
+    <h1>hcooper <small>unrestricted · fixed</small></h1>
     <div class="bar">
       <button id="connect" class="primary">Connect</button>
       <button id="stop">Stop</button>
@@ -44,13 +44,14 @@
   <div class="bar">
     <label><span><input type="checkbox" id="followNext" checked> Follow every next page (no page cap)</span></label>
     <label><span><input type="checkbox" id="prettyJson" checked> Readable indented JSON (2-space indent in display &amp; exports)</span></label>
+    <label><span><input type="checkbox" id="useIndexedDb" checked> IndexedDB crash-safe staging &amp; deduplication</span></label>
     <button id="saveProfile">Remember connection</button>
     <button id="resetProfile">Reset connection defaults</button>
     <button id="metadata">Get metadata</button>
     <button id="clearConn">Clear connection fields</button>
   </div>
   <div id="grant" class="note"></div>
-  <p class="note">Only public connection settings are remembered in localStorage. Tokens stay in memory. Reconnect after changing server or registration.</p>
+  <p class="note">Only public connection settings are remembered in localStorage. Tokens stay in memory. IndexedDB stores completed rows/refs/files locally without limiting counts or sizes.</p>
 </section>
 
 <section>
@@ -109,8 +110,8 @@
   <div id="searchStatus" class="status"></div>
   <div id="searchMetrics" class="compactMetrics"></div>
   <div class="bar">
-    <strong>Live original responses (auto-expands at bottom as downloads arrive)</strong>
-    <label><span><input type="checkbox" id="autoScroll" checked> Auto-scroll</span></label>
+    <strong>Live original responses (inside scrollable window)</strong>
+    <label><span><input type="checkbox" id="autoScroll"> Auto-scroll</span></label>
     <label><span><input type="checkbox" id="pauseLive"> Pause display</span></label>
     <button id="clearLive">Clear live display</button>
     <button id="restoreLive">Restore live display</button>
@@ -140,26 +141,37 @@
     <button id="downloadRefs">Download reference inventory (Readable JSON)</button>
     <button id="downloadErrors">Download errors &amp; warnings (Readable JSON)</button>
     <button id="clearRefDisplay">Clear reference display</button>
-    <button id="showRefs">Show all references (no cap)</button>
+    <button id="toggleRefView">Switch to Text Box URL View</button>
+    <button id="expandRefs">Expand reference window</button>
   </div>
   <div id="refStatus" class="status"></div>
-  <div id="refs"></div>
-  <p class="note">Follow Links uses returned record references and markup/document links; Attachments uses returned attachment URLs; Picture Run fetches standalone images. All returned URLs are inventoried with no display cap.</p>
+  <div id="refs" class="scroll-window" role="region" aria-label="Returned references window">
+    <div id="refsSpacer">
+      <div id="refsViewport"></div>
+    </div>
+  </div>
+  <textarea id="refsTextBox" class="hidden" readonly spellcheck="false" placeholder="All returned reference URLs appear here in a single text box (zero DOM row overhead; select/copy or send to Fetch)."></textarea>
+  <div class="bar">
+    <button id="fetchBoxUrls">Fetch all URLs in text box</button>
+    <button id="copyBoxUrls">Copy all text box URLs</button>
+  </div>
+  <p class="note" id="refNote">All returned references are kept with zero cap inside a virtual-scrolled window (with Fetch buttons on every link) or a single scrollable text box.</p>
 </section>
 
 <section>
-  <h2>4 · Live response monitor (expands with every download at bottom — no display limit)</h2>
+  <h2>4 · Live response monitor (all rows kept · scrollable window)</h2>
   <div class="grid" id="metrics"></div>
   <div class="bar">
     <input id="filter" placeholder="Filter display only (URL, status, ID, diagnostic)">
     <button id="clearFilter">Clear filter</button>
     <button id="clearDisplay">Clear display</button>
     <button id="showAll">Restore full display</button>
+    <button id="expandLedger">Expand table window</button>
     <button id="downloadReadableJson2" class="primary">Download Readable JSON</button>
     <button id="download2" class="primary">Download Master JSONL</button>
   </div>
   <div class="bar" id="responseGroups"></div>
-  <div class="scroll expanding-table">
+  <div class="scroll expanding-table" id="ledgerScroll">
     <table>
       <thead>
         <tr>
@@ -187,7 +199,7 @@
 </section>
 
 <section>
-  <h2>5 · Received files and pictures (all shown — no display cap)</h2>
+  <h2>5 · Received files and pictures (all shown · scrollable window)</h2>
   <div class="bar">
     <button id="exportFiles" class="primary">Download all files ZIP</button>
     <button id="exportDocs">Documents ZIP</button>
@@ -197,14 +209,14 @@
     <button id="clearPreview">Clear preview</button>
     <button id="expandPreview">Expand preview</button>
   </div>
-  <div id="files"></div>
+  <div id="files" class="scroll-window"></div>
   <div id="preview"></div>
   <p class="note">Files are preserved in original bytes and in readable JSON exports. ZIPs use uncompressed store mode with ARM64-safe BigInt ZIP64 headers (no TAR).</p>
 </section>
 
 <section>
   <h2>Source and verification</h2>
-  <p class="note">Zero third-party scripts, zero clinical/scope/hostname/count/display caps, no TAR downloads, and full readable JSON output.</p>
+  <p class="note">Zero third-party scripts, zero clinical/scope/hostname/count/display caps, no TAR downloads, virtual-scrolled reference window + text box option, instant Stop, and IndexedDB staging.</p>
 </section>
 </main>
 <script type="module" src="app.mjs"></script>

@@ -8,6 +8,7 @@ const on = (id, fn) => $(id).addEventListener('click', () => Promise.resolve().t
 const keys = Object.keys(defaults);
 const profileKey = 'hcooper-visible-connection-v1';
 const txKey = 'hcooper-oauth-transaction-v1';
+const dbName = 'hcooper-archive-db-v1';
 
 let session = null;
 let busy = false;
@@ -15,6 +16,8 @@ let controller = null;
 let rows = [];
 let refs = [];
 let files = [];
+let seenRefKeys = new Set();
+let seenFileKeys = new Set();
 let cap = null;
 let original = [];
 let selected = null;
@@ -23,8 +26,74 @@ let fileStart = 0;
 let refStart = 0;
 let previewURL = null;
 let renderPending = false;
+let refTextView = false;
+let dbPromise = null;
+let dbBuffer = [];
+let dbFlushTimer = null;
 let manifest = { id: uuid(), started: now(), version: VERSION, events: [] };
 let groups = { prog: { files: [], selected: null }, search: { files: [], selected: null } };
+
+function openDb() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolveDb) => {
+    try {
+      const req = indexedDB.open(dbName, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('rows')) db.createObjectStore('rows', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+      };
+      req.onsuccess = () => resolveDb(req.result);
+      req.onerror = () => resolveDb(null);
+    } catch {
+      resolveDb(null);
+    }
+  });
+  return dbPromise;
+}
+
+function queueDbPersist(row) {
+  if (!$('useIndexedDb')?.checked) return;
+  dbBuffer.push(row);
+  if (dbFlushTimer) return;
+  dbFlushTimer = setTimeout(async () => {
+    dbFlushTimer = null;
+    const batch = dbBuffer.splice(0, dbBuffer.length);
+    if (!batch.length) return;
+    const db = await openDb();
+    if (!db) return;
+    try {
+      const tx = db.transaction(['rows', 'meta'], 'readwrite');
+      const store = tx.objectStore('rows');
+      for (const item of batch) {
+        const clean = { ...item };
+        delete clean._index;
+        store.put(clean);
+      }
+      tx.objectStore('meta').put({ key: 'manifest', value: manifest });
+    } catch {}
+  }, 250);
+}
+
+async function clearDb() {
+  dbBuffer = [];
+  if (dbFlushTimer) { clearTimeout(dbFlushTimer); dbFlushTimer = null; }
+  const db = await openDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction(['rows', 'meta'], 'readwrite');
+    tx.objectStore('rows').clear();
+    tx.objectStore('meta').clear();
+  } catch {}
+}
+
+function deepCloneReq(x) {
+  if (typeof structuredClone === 'function') {
+    try { return structuredClone(x); } catch {}
+  }
+  return JSON.parse(JSON.stringify(x));
+}
 
 function cfg() {
   return Object.fromEntries(keys.map((k) => [k, (k === 'followNext' || k === 'prettyJson') ? $(k).checked : $(k).value.trim()]));
@@ -57,8 +126,11 @@ setCfg({ ...defaults, ...profile() });
 
 function connection() {
   const c = cfg();
-  $('connection').textContent = session ? 'Connected · patient context established' : 'Not connected';
-  $('grant').textContent = 'Requested: ' + c.scope + '\nGranted: ' + (session?.scope || '(not supplied)') + (session?.expires ? ' · expires ' + nj(session.expires) : '');
+  const expired = session?.expires && Date.now() >= session.expires;
+  $('connection').textContent = session
+    ? (expired ? 'Connected · token expired (reconnect)' : 'Connected · patient context established')
+    : 'Not connected';
+  $('grant').textContent = 'Requested: ' + c.scope + '\nGranted: ' + (session?.scope || '(not supplied)') + (session?.expires ? ' · expires ' + nj(session.expires) + (expired ? ' [EXPIRED]' : '') : '');
 }
 function disable() {
   for (const id of ['connect', 'runEditor', 'runAll', 'runTerms', 'fetchRun', 'follow', 'attachments', 'pictures', 'next', 'retry', 'fresh', 'metadata', 'newArchive', 'applySettings', 'resetProfile', 'clearConn']) {
@@ -197,8 +269,12 @@ function editorRequests(id) {
   return requestList([parseInput($(id).value)]);
 }
 function termsRequests() {
-  const templates = $('templates').value.split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
-  const terms = $('terms').value.split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
+  const templates = $('templates').value.split(/
+?
+/).map((t) => t.trim()).filter(Boolean);
+  const terms = $('terms').value.split(/
+?
+/).map((t) => t.trim()).filter(Boolean);
   if (!templates.length || !terms.length) throw Error('Enter terms and explicit request templates.');
   return terms.flatMap((term) => templates.map((path) => ({ path, variables: { ...varsFrom(programModules()), term }, label: 'Term: ' + term })));
 }
@@ -333,7 +409,7 @@ async function finishLogin() {
   }
 }
 
-on('stop', () => { controller?.abort(); status('Stop requested. Queued unsent requests and partial responses will remain in the archive.'); });
+on('stop', () => { controller?.abort(); status('Stop requested. Queued unsent requests halted immediately; saved responses remain in archive.'); });
 on('disconnect', () => { controller?.abort(); session = null; sessionStorage.removeItem(txKey); connection(); status('Disconnected. Responses retained.'); });
 
 let liveStart = 0;
@@ -345,7 +421,7 @@ function rawView(r) {
   const mime = r.headers?.['content-type'] || '';
   if (/^(image\/|application\/pdf|application\/octet-stream)/i.test(mime)) return r.rawBase64;
   const txt = textOf(r);
-  if ($('prettyJson')?.checked) {
+  if ($('prettyJson')?.checked && txt.length <= 2000000) {
     try { return JSON.stringify(JSON.parse(txt), null, 2); } catch {}
   }
   return txt;
@@ -376,25 +452,45 @@ $('pauseLive').onchange = paintLive;
 
 function update(row, phase, info) {
   if (info) {
-    for (const r of info.refs) refs.push(r);
-    for (const f of info.files) files.push({ ...f, id: uuid() });
+    for (const r of info.refs) {
+      const k = (r.kind || '') + '|' + (r.url || r.value || '') + '|' + (r.path || '');
+      if (!seenRefKeys.has(k)) {
+        seenRefKeys.add(k);
+        refs.push(r);
+      }
+    }
+    for (const f of info.files) {
+      const byteLen = f._bytes ?? bytesOf(f.data).length;
+      const k = (f.source || '') + '|' + (f.path || '') + '|' + (f.mime || '') + '|' + byteLen + '|' + (f.data || '').slice(0, 64);
+      if (!seenFileKeys.has(k)) {
+        seenFileKeys.add(k);
+        files.push({ ...f, _bytes: byteLen, id: uuid() });
+      }
+    }
     if (/\/metadata(?:[?#]|$)/.test(row.url || '')) {
       const j = fhirOf(row);
       if (j?.resourceType === 'CapabilityStatement') cap = j;
     }
+  }
+  if (phase === 'saved' || phase === 'finished' || phase === 'stopped') {
+    queueDbPersist(row);
   }
   schedule();
 }
 
 async function execute(requests, stage, { remember = false, publicOnly = false } = {}) {
   if (busy) throw Error('Stop the current run first.');
+  if (session?.expires && Date.now() >= session.expires && !publicOnly) {
+    connection();
+    throw Error('Session token has expired. Connect again.');
+  }
   if (!session && !publicOnly) throw Error('Connect first.');
   if (!requests.length) {
     status(stage + ': no matching requests to send. See the reference inventory or selected files.');
     event('empty stage', { stage });
     return;
   }
-  if (remember) original = requests.map((x) => ({ ...x }));
+  if (remember) original = requests.map((x) => deepCloneReq(x));
   const c = cfg();
   busy = true;
   controller = new AbortController();
@@ -492,6 +588,7 @@ function readableArchiveObject() {
     },
     entries: rows.map((r) => {
       const copy = { ...r };
+      delete copy._index;
       if (r.rawBase64 != null) {
         const parsed = fhirOf(r);
         if (parsed) copy.decodedBody = parsed;
@@ -504,13 +601,14 @@ function readableArchiveObject() {
 
 function downloadReadableJson() {
   const name = 'hcooper_readable_' + stamp() + '_' + manifest.id + '.json';
-  const jsonStr = JSON.stringify(readableArchiveObject(), null, 2);
+  const indent = $('prettyJson')?.checked ? 2 : 0;
+  const jsonStr = JSON.stringify(readableArchiveObject(), null, indent);
   save(name, jsonStr, 'application/json;charset=utf-8');
   status('Readable JSON exported with ' + rows.length + ' complete request rows.');
 }
 
 function archive() {
-  return new Blob(archiveParts({
+  const m = {
     ...manifest,
     exportedAt: now(),
     settings: cfg(),
@@ -529,7 +627,14 @@ function archive() {
       received: rows.filter((r) => r.receivedAt).length,
       saved: rows.filter((r) => r.savedAt).length,
     },
-  }, rows), { type: 'application/x-ndjson' });
+  };
+  const lines = [JSON.stringify({ kind: 'manifest', format: 'hcooper-jsonl-v1', ...m }) + '\n'];
+  for (const r of rows) {
+    const clean = { ...r };
+    delete clean._index;
+    lines.push(JSON.stringify(clean) + '\n');
+  }
+  return new Blob(lines, { type: 'application/x-ndjson' });
 }
 
 async function download() {
@@ -549,19 +654,22 @@ on('downloadReadableJson', downloadReadableJson);
 on('downloadReadableJson2', downloadReadableJson);
 on('download', download);
 on('download2', download);
-on('downloadErrors', () => save('Errors_and_Warnings_' + stamp() + '.json', JSON.stringify(rows.filter((r) => r.error || r.inspectionError || r.status >= 400 || r.issues?.length).map((r) => ({ ...r, decodedBody: fhirOf(r) })), null, 2), 'application/json'));
+on('downloadErrors', () => save('Errors_and_Warnings_' + stamp() + '.json', JSON.stringify(rows.filter((r) => r.error || r.inspectionError || r.status >= 400 || r.issues?.length).map((r) => { const c = { ...r }; delete c._index; return { ...c, decodedBody: fhirOf(r) }; }), null, 2), 'application/json'));
 on('downloadRefs', () => save('Returned_References_' + stamp() + '.json', JSON.stringify(refs, null, 2), 'application/json'));
 
-on('newArchive', () => {
-  if (!confirm('Start a new archive? Download the current one first. This clears the current in-memory records.')) return;
+on('newArchive', async () => {
+  if (!confirm('Start a new archive? Download the current one first. This clears the current in-memory and IndexedDB records.')) return;
   rows = [];
   refs = [];
   files = [];
+  seenRefKeys.clear();
+  seenFileKeys.clear();
   original = [];
   cap = null;
   selected = null;
   displayStart = fileStart = refStart = 0;
   manifest = { id: uuid(), started: now(), version: VERSION, events: [] };
+  await clearDb();
   $('viewer').value = '';
   $('live').value = '';
   liveSeen = liveStart = 0;
@@ -634,11 +742,13 @@ function render() {
     .filter((r) => !q || [r.url, r.proposed, r.status, r.id, r.error, JSON.stringify(r.issues || [])].join(' ').toLowerCase().includes(q));
   const tbody = $('ledger');
   tbody.replaceChildren();
-  // No 300-row pagination cap: every matching download appends at the bottom and expands the page.
-  for (const r of visible) {
+  // All matching rows are preserved with zero count cap inside a scrollable table container.
+  for (let idx = 0; idx < visible.length; idx++) {
+    const r = visible[idx];
+    const rowNum = (r._index ?? idx) + 1;
     const tr = el('tr');
     for (const v of [
-      String(rows.indexOf(r) + 1) + ' · ' + nj(r.sentAt || r.queuedAt),
+      String(rowNum) + ' · ' + nj(r.sentAt || r.queuedAt),
       r.stage,
       r.url || r.proposed,
       r.status !== undefined ? r.status + ' / ' + (r.byteLength ?? 'receiving') : r.state,
@@ -663,12 +773,14 @@ $('filter').oninput = () => schedule();
 on('clearFilter', () => { $('filter').value = ''; render(); });
 on('clearDisplay', () => { displayStart = rows.length; render(); });
 on('showAll', () => { displayStart = 0; render(); });
+on('expandLedger', () => $('ledgerScroll').classList.toggle('expand'));
 on('clearViewer', () => { selected = null; $('viewer').value = ''; });
 on('expandViewer', () => $('viewer').classList.toggle('expand'));
 on('copyViewer', () => navigator.clipboard.writeText($('viewer').value));
 on('downloadSelectedJson', () => {
   if (!selected) throw Error('Select a response first.');
   const obj = { ...selected, decodedBody: fhirOf(selected) ?? textOf(selected) };
+  delete obj._index;
   save('response_' + selected.id + '_readable.json', JSON.stringify(obj, null, 2), 'application/json');
 });
 on('downloadRaw', () => {
@@ -676,26 +788,72 @@ on('downloadRaw', () => {
   save('response_' + selected.id + '.bin', bytesOf(selected.rawBase64 || ''), selected.headers?.['content-type'] || 'application/octet-stream');
 });
 
+const REF_ROW_HEIGHT = 36;
+const REF_OVERSCAN = 12;
+
 function renderRefs() {
-  const box = $('refs');
-  box.replaceChildren();
   const all = refs.slice(refStart);
-  // No 150-reference pagination cap: every reference is listed as downloads complete.
-  box.append(el('p', 'Showing all ' + all.length + ' references (total ' + refs.length + '; no display limit).'));
-  for (const r of all) {
+  $('refNote').textContent = 'All ' + all.length + ' active references preserved (total ' + refs.length + '; zero cap).';
+  if (refTextView) {
+    $('refs').classList.add('hidden');
+    const box = $('refsTextBox');
+    box.classList.remove('hidden');
+    box.value = all.map((r) => (r.url || r.value || '') + (r.kind ? ' [' + r.kind + ']' : '')).join('\n');
+    return;
+  }
+  $('refsTextBox').classList.add('hidden');
+  const container = $('refs');
+  container.classList.remove('hidden');
+  const spacer = $('refsSpacer');
+  const viewport = $('refsViewport');
+  const totalHeight = Math.max(REF_ROW_HEIGHT, all.length * REF_ROW_HEIGHT);
+  spacer.style.height = totalHeight + 'px';
+
+  const scrollTop = container.scrollTop;
+  const viewHeight = container.clientHeight || 320;
+  const startIdx = Math.max(0, Math.floor(scrollTop / REF_ROW_HEIGHT) - REF_OVERSCAN);
+  const endIdx = Math.min(all.length, Math.ceil((scrollTop + viewHeight) / REF_ROW_HEIGHT) + REF_OVERSCAN);
+  viewport.style.transform = 'translateY(' + (startIdx * REF_ROW_HEIGHT) + 'px)';
+  viewport.replaceChildren();
+
+  for (let i = startIdx; i < endIdx; i++) {
+    const r = all[i];
     const d = el('div');
     d.className = 'fileRow';
-    d.append(el('span', r.kind + ' · ' + r.value));
+    d.style.height = REF_ROW_HEIGHT + 'px';
+    d.append(el('span', '#' + (refStart + i + 1) + ' · ' + r.kind + ' · ' + r.value));
     if (r.url && /^https?:/i.test(r.url)) {
       const b = el('button', 'Fetch');
       b.onclick = () => execute([{ path: r.url, source: r.source, sourcePath: r.path }], 'Fetch').catch((e) => status(e.message));
       d.append(b);
     }
-    box.append(d);
+    viewport.append(d);
   }
 }
-on('clearRefDisplay', () => { refStart = refs.length; renderRefs(); });
-on('showRefs', () => { refStart = 0; renderRefs(); });
+
+$('refs').addEventListener('scroll', () => {
+  if (!refTextView) renderRefs();
+}, { passive: true });
+
+on('clearRefDisplay', () => { refStart = refs.length; $('refs').scrollTop = 0; renderRefs(); });
+on('toggleRefView', () => {
+  refTextView = !refTextView;
+  $('toggleRefView').textContent = refTextView ? 'Switch to Virtual List View' : 'Switch to Text Box URL View';
+  renderRefs();
+});
+on('expandRefs', () => {
+  $('refs').classList.toggle('expand');
+  $('refsTextBox').classList.toggle('expand');
+  renderRefs();
+});
+on('fetchBoxUrls', () => {
+  const urls = $('refsTextBox').value.split(/
+?
+/).map((line) => line.replace(/\s+\[[^\]]+\]$/, '').trim()).filter((u) => /^https?:/i.test(u));
+  const unique = [...new Set(urls)];
+  return execute(unique.map((u) => ({ path: u, label: 'Text box URL' })), 'Fetch');
+});
+on('copyBoxUrls', () => navigator.clipboard.writeText($('refsTextBox').value));
 
 function extension(m) {
   const t = m.split(';')[0].toLowerCase();
@@ -723,7 +881,7 @@ function showPreview(f) {
     box.append(img);
   } else if (/text|json|xml|html/i.test(f.mime)) {
     let txt = new TextDecoder().decode(bytes);
-    if ($('prettyJson')?.checked && /json/i.test(f.mime)) {
+    if ($('prettyJson')?.checked && /json/i.test(f.mime) && txt.length <= 2000000) {
       try { txt = JSON.stringify(JSON.parse(txt), null, 2); } catch {}
     }
     const pre = el('pre', txt);
@@ -737,12 +895,12 @@ function renderFiles() {
   const box = $('files');
   box.replaceChildren();
   const all = files.slice(fileStart);
-  // No 200-file pagination cap: every received file/picture expands at the bottom.
   box.append(el('p', 'Showing all ' + all.length + ' files & pictures (total ' + files.length + '; no display limit).'));
   for (const f of all) {
     const d = el('div');
     d.className = 'fileRow';
-    const exactBytes = bytesOf(f.data).length;
+    const exactBytes = f._bytes ?? bytesOf(f.data).length;
+    f._bytes = exactBytes;
     d.append(el('span', fileName(f) + ' · ' + f.mime + ' · ' + exactBytes.toLocaleString() + ' bytes'));
     const v = el('button', 'Preview');
     v.onclick = () => showPreview(f);
@@ -798,8 +956,10 @@ function responseZip(group) {
   const snapshot = rows.filter((r) => groupMatches(r, group));
   const entries = [];
   const index = [];
-  for (const r of snapshot) {
-    const stem = 'Responses/' + String(rows.indexOf(r) + 1).padStart(6, '0') + '_' + r.id;
+  for (let i = 0; i < snapshot.length; i++) {
+    const r = snapshot[i];
+    const rowIdx = (r._index ?? i) + 1;
+    const stem = 'Responses/' + String(rowIdx).padStart(6, '0') + '_' + r.id;
     const mime = r.headers?.['content-type'] || '';
     const name = stem + '.' + extension(mime);
     if (r.rawBase64 != null) {
@@ -811,6 +971,7 @@ function responseZip(group) {
     }
     const meta = { body: r.rawBase64 != null ? name : null, ...r };
     delete meta.rawBase64;
+    delete meta._index;
     index.push(meta);
   }
   entries.push({ name: 'Response_index.json', data: JSON.stringify(index, null, 2) });
@@ -837,4 +998,6 @@ function renderResponseGroups() {
 connection();
 disable();
 render();
+renderRefs();
+renderFiles();
 finishLogin().catch((e) => status('Login error: ' + e.message));

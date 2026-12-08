@@ -32,8 +32,8 @@ label{display:flex;flex-direction:column;gap:4px;font-size:13px}
 .metric{padding:9px;border:1px solid #d6e1e9;border-radius:6px;background:#f8fafc}
 .metric strong{display:block;font-size:22px;font-variant-numeric:tabular-nums}
 .metric span{font-size:12px;color:#53697c}
-/* Page expands naturally with every download at the bottom — no max-height truncation */
-.scroll.expanding-table{overflow-x:auto;border:1px solid #d4dfe8;border-radius:6px;max-height:none}
+.scroll.expanding-table{overflow:auto;border:1px solid #d4dfe8;border-radius:6px;max-height:520px}
+.scroll.expanding-table.expand{max-height:80vh}
 table{border-collapse:collapse;width:100%;font-size:12px}
 th,td{padding:7px;border-bottom:1px solid #e1e8ee;vertical-align:top;text-align:left;overflow-wrap:anywhere}
 th{position:sticky;top:0;background:#f1f5f9;z-index:2}
@@ -43,8 +43,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 details{margin:10px 0}
 summary{cursor:pointer;font-weight:600}
 .wide{width:100%}
-.fileRow{display:flex;align-items:center;gap:6px;padding:5px;border-bottom:1px solid #e2e8ef}
-.fileRow span{flex:1;overflow-wrap:anywhere}
+.fileRow{display:flex;align-items:center;gap:6px;padding:5px;border-bottom:1px solid #e2e8ef;min-height:36px}
+.fileRow span{flex:1;overflow-wrap:anywhere;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 a{color:#165f90}
 header a{color:#c8e8ff}
 img{max-width:100%;max-height:500px;object-fit:contain}
@@ -59,6 +59,12 @@ img{max-width:100%;max-height:500px;object-fit:contain}
 #preview img{max-height:none}
 .responseGroup{display:inline-flex;gap:2px}
 .responseGroup button{padding:4px 6px;font-size:11px}
-#refs,#files{border:1px solid #e2e8ef;border-radius:6px;padding:6px;margin-top:6px}
+.scroll-window{max-height:320px;overflow:auto;border:1px solid #e2e8ef;border-radius:6px;padding:6px;margin-top:6px;position:relative}
+.scroll-window.expand{max-height:70vh}
+#refsSpacer{position:relative;width:100%}
+#refsViewport{position:absolute;left:0;right:0;top:0}
+#refsTextBox{height:320px;margin-top:6px;overflow:auto}
+#refsTextBox.expand{height:70vh}
+.hidden{display:none}
 code{font-family:Consolas,monospace}
 @media(max-width:700px){header{position:static}.fields{grid-template-columns:1fr}}

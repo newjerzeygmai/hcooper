@@ -13,6 +13,9 @@ export function crc32(b) {
 const block = (n) => new Uint8Array(n);
 const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 const U32 = 0xffffffffn;
+function sanitizeEntryName(n) {
+  return String(n || 'entry').replace(/^\/+/, '').replace(/\/g, '/').replace(/\.\.\//g, '');
+}
 function extra(values) {
   if (!values.length) return block(0);
   const b = block(4 + 8 * values.length);
@@ -32,7 +35,7 @@ export function makeZip(entries) {
   const date = (((Math.max(1980, Math.min(2107, d.getFullYear())) - 1980) & 0x7f) << 9) | (((d.getMonth() + 1) & 0x0f) << 5) | (d.getDate() & 0x1f);
   const time = ((d.getHours() & 0x1f) << 11) | ((d.getMinutes() & 0x3f) << 5) | ((d.getSeconds() >>> 1) & 0x1f);
   for (const e of entries) {
-    const name = enc.encode(e.name);
+    const name = enc.encode(sanitizeEntryName(e.name));
     const data = typeof e.data === 'string' ? enc.encode(e.data) : e.data;
     if (name.length > 65535) throw Error('ZIP format filename length exceeded: ' + e.name);
     const size = BigInt(data.byteLength);
