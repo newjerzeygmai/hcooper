@@ -269,12 +269,8 @@ function editorRequests(id) {
   return requestList([parseInput($(id).value)]);
 }
 function termsRequests() {
-  const templates = $('templates').value.split(/
-?
-/).map((t) => t.trim()).filter(Boolean);
-  const terms = $('terms').value.split(/
-?
-/).map((t) => t.trim()).filter(Boolean);
+  const templates = $('templates').value.split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
+  const terms = $('terms').value.split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
   if (!templates.length || !terms.length) throw Error('Enter terms and explicit request templates.');
   return terms.flatMap((term) => templates.map((path) => ({ path, variables: { ...varsFrom(programModules()), term }, label: 'Term: ' + term })));
 }
@@ -847,9 +843,7 @@ on('expandRefs', () => {
   renderRefs();
 });
 on('fetchBoxUrls', () => {
-  const urls = $('refsTextBox').value.split(/
-?
-/).map((line) => line.replace(/\s+\[[^\]]+\]$/, '').trim()).filter((u) => /^https?:/i.test(u));
+  const urls = $('refsTextBox').value.split(/\r?\n/).map((line) => line.replace(/\s+\[[^\]]+\]$/, '').trim()).filter((u) => /^https?:/i.test(u));
   const unique = [...new Set(urls)];
   return execute(unique.map((u) => ({ path: u, label: 'Text box URL' })), 'Fetch');
 });
