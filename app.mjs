@@ -732,10 +732,14 @@ function render() {
     m.append(d);
   }
   const q = $('filter').value.toLowerCase();
-  const visible = rows
+  const filtered = rows
     .slice(displayStart)
     .filter((r) => groupMatches(r, responseGroup))
     .filter((r) => !q || [r.url, r.proposed, r.status, r.id, r.error, JSON.stringify(r.issues || [])].join(' ').toLowerCase().includes(q));
+  const pageSize = 300;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  if (rowPage >= totalPages) rowPage = totalPages - 1;
+  const visible = rowPage < 0 ? filtered : filtered.slice(rowPage * pageSize, (rowPage + 1) * pageSize);
   const tbody = $('ledger');
   tbody.replaceChildren();
   // All matching rows are preserved with zero count cap inside a scrollable table container.
@@ -762,13 +766,14 @@ function render() {
     tr.append(td);
     tbody.append(tr);
   }
-  $('ledgerNote').textContent = 'Showing all ' + visible.length + ' matching rows (total ' + rows.length + ' rows preserved; no display or retrieval limit).';
+  const pageLabel = rowPage < 0 ? 'all pages' : ('page ' + (rowPage + 1) + ' of ' + totalPages);
+  $('ledgerNote').textContent = 'Showing ' + visible.length + ' of ' + filtered.length + ' matching rows (' + pageLabel + '; total ' + rows.length + ' rows preserved; no display or retrieval limit).';
 }
 
 $('filter').oninput = () => schedule();
 on('clearFilter', () => { $('filter').value = ''; render(); });
 on('clearDisplay', () => { displayStart = rows.length; render(); });
-on('showAll', () => { displayStart = 0; render(); });
+on('showAll', () => { displayStart = 0; rowPage = -1; render(); });
 on('expandLedger', () => $('ledgerScroll').classList.toggle('expand'));
 on('clearViewer', () => { selected = null; $('viewer').value = ''; });
 on('expandViewer', () => $('viewer').classList.toggle('expand'));
@@ -788,8 +793,13 @@ const REF_ROW_HEIGHT = 36;
 const REF_OVERSCAN = 12;
 
 function renderRefs() {
-  const all = refs.slice(refStart);
-  $('refNote').textContent = 'All ' + all.length + ' active references preserved (total ' + refs.length + '; zero cap).';
+  const baseRefs = refs.slice(refStart);
+  const refPageSize = 150;
+  const refTotalPages = Math.max(1, Math.ceil(baseRefs.length / refPageSize));
+  if (refPage >= refTotalPages) refPage = refTotalPages - 1;
+  const all = refPage < 0 ? baseRefs : baseRefs.slice(refPage * refPageSize, (refPage + 1) * refPageSize);
+  const refPageLabel = refPage < 0 ? 'all pages' : ('page ' + (refPage + 1) + ' of ' + refTotalPages);
+  $('refNote').textContent = 'Showing ' + all.length + ' of ' + baseRefs.length + ' active references (' + refPageLabel + '; total ' + refs.length + '; zero cap).';
   if (refTextView) {
     $('refs').classList.add('hidden');
     const box = $('refsTextBox');
@@ -888,8 +898,13 @@ function showPreview(f) {
 function renderFiles() {
   const box = $('files');
   box.replaceChildren();
-  const all = files.slice(fileStart);
-  box.append(el('p', 'Showing all ' + all.length + ' files & pictures (total ' + files.length + '; no display limit).'));
+  const baseFiles = files.slice(fileStart);
+  const filePageSize = 200;
+  const fileTotalPages = Math.max(1, Math.ceil(baseFiles.length / filePageSize));
+  if (filePage >= fileTotalPages) filePage = fileTotalPages - 1;
+  const all = filePage < 0 ? baseFiles : baseFiles.slice(filePage * filePageSize, (filePage + 1) * filePageSize);
+  const filePageLabel = filePage < 0 ? 'all pages' : ('page ' + (filePage + 1) + ' of ' + fileTotalPages);
+  box.append(el('p', 'Showing ' + all.length + ' of ' + baseFiles.length + ' files & pictures (' + filePageLabel + '; total ' + files.length + '; no display limit).'));
   for (const f of all) {
     const d = el('div');
     d.className = 'fileRow';
@@ -905,7 +920,7 @@ function renderFiles() {
   }
 }
 on('clearFileDisplay', () => { fileStart = files.length; renderFiles(); });
-on('showFiles', () => { fileStart = 0; renderFiles(); });
+on('showFiles', () => { fileStart = 0; filePage = -1; renderFiles(); });
 on('clearPreview', () => { if (previewURL) URL.revokeObjectURL(previewURL); $('preview').replaceChildren(); });
 
 function fileZip(mode) {
