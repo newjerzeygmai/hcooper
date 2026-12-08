@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https: http:; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self' https: http:">
+<title>hcooper · raw capture 2.3</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="topline">
+    <h1>hcooper <small>raw capture · ASK → RECEIVE → SAVE → VERIFY</small></h1>
+    <div class="bar">
+      <button id="connect" class="primary">Connect</button>
+      <button id="stop">Pause and preserve</button>
+      <button id="resume" class="primary">Resume unfinished</button>
+      <button id="retryStalled">Retry stalled</button>
+      <button id="verify">Verify all accounted for</button>
+      <button id="rehash">Re-hash originals</button>
+      <button id="exportRun" class="primary">Save run folder / ZIP (originals only)</button>
+      <button id="compileJson">Compile questions + answers JSON</button>
+      <button id="disconnect">Disconnect</button>
+      <label>Run<select id="runSelect"></select></label>
+      <button id="switchRun">Open run</button>
+      <button id="newArchive">New run (keeps old runs)</button>
+      <button id="clearInputs">Clear all inputs</button>
+    </div>
+    <div id="connection">Not connected</div>
+  </div>
+  <div class="topline secondline">
+    <div id="topMetrics" class="compactMetrics"></div>
+    <div class="status" id="status" role="status">Ready. Nothing is requested automatically.</div>
+  </div>
+</header>
+
+<main>
+<section>
+  <h2>Connection</h2>
+  <div class="fields">
+    <label>FHIR base URL<input id="base"></label>
+    <label>Public Client ID<input id="client"></label>
+    <label>Registered redirect URI<input id="redirect"></label>
+    <label>Requested scope (Read + Search)<input id="scope"></label>
+    <label>Authorization endpoint (blank = discover)<input id="authorize"></label>
+    <label>Token endpoint (blank = discover)<input id="token"></label>
+    <label>Accept header<input id="accept"></label>
+  </div>
+  <div class="bar">
+    <label><span><input type="checkbox" id="followNext" checked> Follow Cooper's next-page links</span></label>
+    <label><span><input type="checkbox" id="autoRetry" checked> Automatically retry stalled / throttled / warning requests</span></label>
+    <label><span><input type="checkbox" id="prettyJson" checked> Indented formatted view</span></label>
+    <button id="saveProfile">Remember connection</button>
+    <button id="resetProfile">Reset connection defaults</button>
+    <button id="metadata">Get metadata</button>
+    <button id="clearConn">Clear connection fields</button>
+    <button id="allowMemory">Allow memory-only mode (nothing is saved)</button>
+  </div>
+  <h3>Timeouts and retries (take effect on the next run)</h3>
+  <div class="fields">
+    <label>Wait for response headers (seconds)<input id="headerSec" type="number" min="1" value="120"></label>
+    <label>Wait with no incoming bytes (seconds)<input id="idleSec" type="number" min="1" value="120"></label>
+    <label>Retry intervals (seconds, comma separated; the last one repeats)<input id="backoffSec" value="5,10,30,60,120,300"></label>
+    <label>Attempts when the server returns a warning<input id="warnAttempts" type="number" min="1" value="4"></label>
+  </div>
+  <div id="grant" class="note"></div>
+  <p class="note">Original response bytes are saved exactly as the browser delivers them, in their own database for each run. Retrieval finishes by itself and starts nothing else. Questions, logs, analysis findings and readable copies are kept in separate places and are never merged into response files. Tokens stay in memory.</p>
+</section>
+
+<section>
+  <h2>1 · Programming / configuration files</h2>
+  <div class="bar">
+    <input type="file" id="progUpload" multiple>
+    <button id="progClearFiles">Clear files</button>
+    <button id="progNew">New editor</button>
+  </div>
+  <div id="progFiles"></div>
+  <textarea id="progEditor" spellcheck="false" placeholder="Paste or edit JSON: settings, variables, termTemplates, requests..."></textarea>
+  <div class="bar">
+    <button id="progSave">Save / replace selected</button>
+    <button id="progSaveNew">Save as new</button>
+    <button id="progClear">Clear editor</button>
+    <button id="progExpand">Expand editor</button>
+    <button id="progPretty">Format readable JSON</button>
+    <button id="progDownload">Download editor JSON</button>
+    <button id="applySettings">Apply settings explicitly</button>
+  </div>
+  <div id="progStatus" class="status"></div>
+</section>
+
+<section>
+  <h2>2 · Search files / exact requests</h2>
+  <div class="bar">
+    <input type="file" id="searchUpload" multiple>
+    <button id="searchClearFiles">Clear files</button>
+    <button id="searchNew">New editor</button>
+  </div>
+  <div id="searchFiles"></div>
+  <textarea id="searchEditor" spellcheck="false" placeholder="Exact FHIR paths or absolute URLs, one per line, or JSON requests / steps..."></textarea>
+  <div class="bar">
+    <button id="searchSave">Save / replace selected</button>
+    <button id="searchSaveNew">Save as new</button>
+    <button id="searchClear">Clear editor</button>
+    <button id="searchExpand">Expand editor</button>
+    <button id="searchPretty">Format readable JSON</button>
+    <button id="searchDownload">Download editor JSON</button>
+    <button class="primary" id="runEditor">Run editor</button>
+    <button class="primary" id="runAll">Regular Run · selected files</button>
+  </div>
+  <div class="bar">
+    <label>Append multiple term files<input type="file" id="termUpload" multiple></label>
+    <label>Append multiple template files<input type="file" id="templateUpload" multiple></label>
+  </div>
+  <label>Search terms (one per line; expanded only using explicit templates)<textarea id="terms" placeholder="Search terms, IDs, dates, words..."></textarea></label>
+  <label>Request templates (one per line; use ${term} and optional ${patient})<textarea id="templates" placeholder="Encounter?identifier=${term}"></textarea></label>
+  <div class="bar">
+    <button id="clearTerms">Clear terms</button>
+    <button id="clearTemplates">Clear templates</button>
+    <button id="previewTerms">Preview term requests</button>
+    <button id="runTerms">Run term requests</button>
+  </div>
+  <div id="searchStatus" class="status"></div>
+  <div id="searchMetrics" class="compactMetrics"></div>
+</section>
+
+<section>
+  <h2>3 · Additional retrieval (each button reads the saved originals itself, read-only)</h2>
+  <div class="bar">
+    <button id="fetchRun" class="primary">Fetch exact paths</button>
+    <button id="follow" class="primary">Follow Links</button>
+    <button id="attachments">Attachments</button>
+    <button id="pictures">Picture Run</button>
+    <button id="next">Follow Next pages</button>
+    <button id="allUrls">Preview all returned HTTP URLs</button>
+    <button id="fresh">Repeat original questions</button>
+  </div>
+  <label><span><input type="checkbox" id="repeatLinks"> Request links again even if they were already requested in this run</span></label>
+  <textarea id="fetchEditor" placeholder="Fetch paths / URLs. Review returned references here or paste your own."></textarea>
+  <div class="bar">
+    <button id="clearFetch">Clear fetch input</button>
+    <button id="fetchExpand">Expand</button>
+    <button id="extractFiles" class="primary">Extract attachments and pictures to folders (no analyzer needed)</button>
+    <button id="showDiscProblems">Show discovery / extraction problems</button>
+  </div>
+  <div id="refStatus" class="status"></div>
+</section>
+
+<section>
+  <h2>4 · Requests and captured responses (originals)</h2>
+  <div class="grid" id="metrics"></div>
+  <div class="bar">
+    <input id="filter" placeholder="Filter display only (request, URL, status, ID)">
+    <button id="clearFilter">Clear filter</button>
+    <button id="prevRows">Previous</button>
+    <button id="nextRows">Next</button>
+    <button id="showAll">Latest page</button>
+    <button id="expandLedger">Expand table window</button>
+  </div>
+  <div class="bar" id="responseGroups"></div>
+  <div class="scroll expanding-table" id="ledgerScroll">
+    <table>
+      <thead>
+        <tr><th>Request / time (NJ)</th><th>State</th><th>Question (request)</th><th>Latest capture</th><th>Attempts</th><th>Operational message</th><th>View</th></tr>
+      </thead>
+      <tbody id="ledger"></tbody>
+    </table>
+  </div>
+  <p class="note" id="ledgerNote"></p>
+  <div class="bar">
+    <label>Capture<select id="viewAttempt"></select></label>
+    <button id="viewOriginal" class="primary">View Original</button>
+    <button id="viewFormatted">View Formatted</button>
+    <button id="viewRequest">View Request</button>
+    <button id="viewHeaders">View Headers</button>
+    <button id="copyOriginal">Copy Original Text</button>
+    <button id="downloadOriginal" class="primary">Download Original</button>
+    <button id="clearViewer">Clear viewer</button>
+    <button id="expandViewer">Expand viewer</button>
+  </div>
+  <div class="status" id="viewerMsg">Select a request, then choose what to view.</div>
+  <textarea id="viewer" readonly spellcheck="false"></textarea>
+</section>
+
+<section>
+  <h2>5 · Analysis findings (manual, derived, read-only — not Cooper's original data)</h2>
+  <p class="note">Press Analyze to investigate the saved originals. The analyzer reads them through a read-only handle and writes only to its own database. Error responses are analyzed too. Nothing on this panel is ever written into, or exported inside, an original response file.</p>
+  <div class="bar">
+    <button id="analyzeNow" class="primary">Analyze new captures</button>
+    <button id="reanalyze">Re-analyze everything</button>
+    <button id="showRefs">Show reference destinations</button>
+    <button id="exportAnalysis">Save analysis (separate from originals)</button>
+    <label>Show<select id="findingsFilter"><option value="all">all analyzed captures</option><option value="issues">with server issues</option><option value="errors">analyzer errors</option></select></label>
+    <button id="findingsPrev">Previous</button>
+    <button id="findingsNext">Next</button>
+  </div>
+  <div class="status" id="findingsSummary"></div>
+  <div class="scroll expanding-table">
+    <table>
+      <thead><tr><th>Capture</th><th>Records seen</th><th>References</th><th>Embedded files</th><th>Server issues</th><th>Analyzer error</th><th>Details</th></tr></thead>
+      <tbody id="findings"></tbody>
+    </table>
+  </div>
+  <p class="note" id="findingsNote"></p>
+  <div class="status" id="findingsMsg"></div>
+  <textarea id="findingsView" readonly spellcheck="false"></textarea>
+</section>
+
+<section>
+  <h2>Compile from a previously saved run (no connection to Cooper needed)</h2>
+  <p class="note">Choose the run folder you saved earlier (it contains 01_COOPER_RAW, 03_QUESTIONS, 04_CAPTURE_LOG …) or its ZIP file(s). The compiler only reads them.</p>
+  <div class="bar">
+    <label>Run folder<input type="file" id="archiveFolder" webkitdirectory></label>
+    <label>or ZIP file(s)<input type="file" id="archiveZips" accept=".zip" multiple></label>
+    <button id="compileArchive" class="primary">Compile questions + answers JSON from the chosen archive</button>
+  </div>
+  <div id="archiveStatus" class="status"></div>
+</section>
+
+<section>
+  <h2>Legacy recovery</h2>
+  <p class="note">Reads the older mixed database (hcooper-archive-db-v1) without changing or deleting it, and copies only the actual response bytes into the open run as separately labelled legacy captures.</p>
+  <div class="bar"><button id="legacyImport">Recover response bytes from legacy database</button></div>
+  <div id="legacyStatus" class="status"></div>
+</section>
+</main>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>
