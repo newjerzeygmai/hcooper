@@ -14,7 +14,7 @@ const block = (n) => new Uint8Array(n);
 const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 const U32 = 0xffffffffn;
 function sanitizeEntryName(n) {
-  return String(n || 'entry').replace(/^\/+/, '').replace(/\/g, '/').replace(/\.\.\//g, '');
+  return String(n || 'entry').replace(/^\/+/, '').replace(/\\/g, '/').replace(/\.\.\//g, '').replace(/[<>:"|?*\x00-\x1f]/g, '_');
 }
 function extra(values) {
   if (!values.length) return block(0);

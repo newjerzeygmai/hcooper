@@ -1,5 +1,5 @@
 import { makeZip } from './zip.mjs';
-import { VERSION, defaults, now, uuid, base64, bytesOf, textOf, jsonOf, fhirOf, resolve, expand, parseInput, plan, inspect, standaloneImage, run, archiveParts } from './core.mjs';
+import { VERSION, defaults, now, uuid, base64, bytesOf, textOf, fhirOf, expand, parseInput, plan, inspect, standaloneImage, run } from './core.mjs';
 
 const $ = (id) => document.getElementById(id);
 const el = (t, txt) => { const n = document.createElement(t); if (txt != null) n.textContent = txt; return n; };
@@ -191,12 +191,23 @@ function renderInputs(g) {
 for (const g of ['prog', 'search']) {
   const st = groups[g];
   $(g + 'Upload').onchange = async (e) => {
+    const input = e.target;
+    const picked = Array.from(input.files || []);
     try {
-      for (const f of e.target.files) st.files.push({ id: uuid(), name: f.name, text: await f.text(), active: true });
-      e.target.value = '';
+      let n = 0;
+      for (const f of picked) {
+        st.files.push({ id: uuid(), name: f.name, text: await f.text(), active: true });
+        n++;
+      }
       if (st.files.length) { st.selected = st.files.at(-1).id; $(g + 'Editor').value = st.files.at(-1).text; }
       renderInputs(g);
-    } catch (err) { status(err.message); }
+      $(g + 'Status').textContent = 'Loaded ' + n + ' file(s): ' + picked.map((f) => f.name).join(', ');
+    } catch (err) {
+      $(g + 'Status').textContent = 'Upload error: ' + err.message;
+      status('Upload error: ' + err.message);
+    } finally {
+      input.value = '';
+    }
   };
   function store(isNew) {
     const t = $(g + 'Editor').value;
@@ -228,7 +239,9 @@ for (const g of ['prog', 'search']) {
 
 function loaded(g) {
   const st = groups[g];
-  return st.files.filter((f) => f.active).map((f) => ({ ...parseInput(f.text), _inputName: f.name }));
+  return st.files.filter((f) => f.active).map((f) => {
+    try { return { ...parseInput(f.text), _inputName: f.name }; } catch (e) { throw Error(f.name + ': ' + e.message); }
+  });
 }
 function programModules() {
   const ms = loaded('prog');
@@ -273,7 +286,8 @@ function termsRequests() {
   const templates = $('templates').value.split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
   const terms = $('terms').value.split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
   if (!templates.length || !terms.length) throw Error('Enter terms and explicit request templates.');
-  return terms.flatMap((term) => templates.map((path) => ({ path, variables: { ...varsFrom(programModules()), term }, label: 'Term: ' + term })));
+  const baseVars = varsFrom(programModules());
+  return terms.flatMap((term) => templates.map((path) => ({ path, variables: { ...baseVars, term }, label: 'Term: ' + term })));
 }
 
 on('previewTerms', () => {
@@ -416,7 +430,7 @@ let responseGroup = 'all';
 function rawView(r) {
   if (r.rawBase64 == null) return JSON.stringify(r, null, 2);
   const mime = r.headers?.['content-type'] || '';
-  if (/^(image\/|application\/pdf|application\/octet-stream)/i.test(mime)) return r.rawBase64;
+  if (/^(image\/|application\/pdf|application\/octet-stream)/i.test(mime)) return '[binary ' + mime + ', ' + (r.byteLength ?? 0).toLocaleString() + ' bytes; use Download original selected body or the Files section]';
   const txt = textOf(r);
   if ($('prettyJson')?.checked) {
     try { return JSON.stringify(JSON.parse(txt), null, 2); } catch {}
@@ -450,7 +464,7 @@ $('pauseLive').onchange = paintLive;
 function update(row, phase, info) {
   if (info) {
     for (const r of info.refs) {
-      const k = (r.kind || '') + '|' + (r.url || r.value || '') + '|' + (r.path || '');
+      const k = (r.source || '') + '|' + (r.kind || '') + '|' + (r.url || r.value || '') + '|' + (r.path || '');
       if (!seenRefKeys.has(k)) {
         seenRefKeys.add(k);
         refs.push(r);
@@ -570,7 +584,7 @@ on('allUrls', () => {
   $('fetchEditor').value = [...new Set(refs.filter((r) => /^https?:/i.test(r.url || '')).map((r) => r.url))].join('\n');
   $('refStatus').textContent = 'All distinct returned HTTP URLs copied to Fetch, including namespace/definition URLs.';
 });
-on('retry', () => execute(rows.filter((r) => r.error || r.inspectionError || r.status >= 400 || r.issues?.length).map((r) => ({ path: r.url || r.proposed, source: r.id, accept: r.accept, label: 'Retry exact request' })), 'Retry'));
+on('retry', () => execute(rows.filter((r) => r.error || r.inspectionError || r.status >= 400).map((r) => ({ path: r.url || r.proposed, source: r.id, accept: r.accept, label: 'Retry exact request' })), 'Retry'));
 
 function readableArchiveObject() {
   return {
@@ -599,8 +613,11 @@ function readableArchiveObject() {
 function downloadReadableJson() {
   const name = 'hcooper_readable_' + stamp() + '_' + manifest.id + '.json';
   const indent = $('prettyJson')?.checked ? 2 : 0;
-  const jsonStr = JSON.stringify(readableArchiveObject(), null, indent);
-  save(name, jsonStr, 'application/json;charset=utf-8');
+  const o = readableArchiveObject();
+  const parts = ['{"manifest":' + JSON.stringify(o.manifest, null, indent) + ',"counts":' + JSON.stringify(o.counts, null, indent) + ',"entries":['];
+  o.entries.forEach((e, i) => parts.push((i ? ',' : '') + JSON.stringify(e, null, indent)));
+  parts.push(']}');
+  save(name, new Blob(parts, { type: 'application/json;charset=utf-8' }));
   status('Readable JSON exported with ' + rows.length + ' complete request rows.');
 }
 
@@ -1005,11 +1022,51 @@ function renderResponseGroups() {
   }
 }
 
+async function restoreFromDb() {
+  const db = await openDb();
+  if (!db || rows.length) return;
+  const get = (store, key) => new Promise((res) => {
+    try {
+      const os = db.transaction(store, 'readonly').objectStore(store);
+      const rq = key ? os.get(key) : os.getAll();
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => res(null);
+    } catch { res(null); }
+  });
+  const all = (await get('rows')) || [];
+  if (!all.length) return;
+  const m = (await get('meta', 'manifest'))?.value;
+  all.sort((x, y) => String(x.queuedAt).localeCompare(String(y.queuedAt)));
+  if (m) manifest = m;
+  const base = cfg().base;
+  for (const r of all) {
+    r._index = rows.length;
+    rows.push(r);
+    if (!r.savedAt) continue;
+    try {
+      const info = inspect(r, base);
+      for (const x of info.refs) {
+        const k = (x.source || '') + '|' + (x.kind || '') + '|' + (x.url || x.value || '') + '|' + (x.path || '');
+        if (!seenRefKeys.has(k)) { seenRefKeys.add(k); refs.push(x); }
+      }
+      for (const f of info.files) {
+        const byteLen = bytesOf(f.data).length;
+        const k = (f.source || '') + '|' + (f.path || '') + '|' + (f.mime || '') + '|' + byteLen + '|' + (f.data || '').slice(0, 64);
+        if (!seenFileKeys.has(k)) { seenFileKeys.add(k); files.push({ ...f, _bytes: byteLen, id: uuid() }); }
+      }
+    } catch {}
+  }
+  event('restored from IndexedDB', { rows: all.length });
+  status('Restored ' + all.length + ' saved rows from IndexedDB. Download the archive to keep them.');
+  render(); renderRefs(); renderFiles();
+}
+
 connection();
 disable();
 render();
 renderRefs();
 renderFiles();
+restoreFromDb().catch(() => {});
 finishLogin().catch((e) => status('Login error: ' + e.message));
 
 

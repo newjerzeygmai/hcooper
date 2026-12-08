@@ -81,7 +81,9 @@ export function detectMime(data, mime = '') {
   let b;
   try { b = atob(data.slice(0, 24)); } catch { return mime || 'application/octet-stream'; }
   if (b.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+  if (b.startsWith('\xff\xd8\xff')) return 'image/jpeg';
   if (b.startsWith('GIF8')) return 'image/gif';
+  if (b.startsWith('BM')) return 'image/bmp';
   if (b.startsWith('RIFF') && b.slice(8, 12) === 'WEBP') return 'image/webp';
   if (b.startsWith('II*\x00') || b.startsWith('MM\x00*')) return 'image/tiff';
   if (b.startsWith('%PDF-')) return 'application/pdf';
@@ -93,7 +95,13 @@ export function standaloneImage(url = '', mime = '') {
 export function parseInput(t) {
   if (!t.trim()) return {};
   if (!/^\s*[\[{]/.test(t)) return { requests: t.split(/\r?\n/).map((x) => x.trim()).filter(Boolean) };
-  const m = JSON.parse(t);
+  let m;
+  try { m = JSON.parse(t); } catch (err) {
+    const lines = t.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    if (lines.length > 1) {
+      try { m = { requests: lines.map((x) => JSON.parse(x)) }; } catch { throw err; }
+    } else throw err;
+  }
   return Array.isArray(m) ? { requests: m } : m;
 }
 export function plan(m, vars = {}, cap = null) {
@@ -201,7 +209,7 @@ export function inspect(row, base) {
       markup(new TextDecoder().decode(bytesOf(f.data)), f.path);
     }
   }
-  if (row.savedAt && (!j || (j.resourceType === 'Binary' && !files.length)) && row.byteLength > 0) {
+  if (row.savedAt && (!row.status || row.status < 400) && (!j || (j.resourceType === 'Binary' && !files.length)) && row.byteLength > 0) {
     files.push({ data: row.rawBase64, mime: detectMime(row.rawBase64, mime), path: '$body', source: row.id });
   }
   return { refs, files, issues, records };
@@ -262,6 +270,7 @@ export async function run({ requests, settings, session, rows, signal, onUpdate 
       }
       const same = Boolean(session?.access && sessionOrigin && new URL(row.url).origin === sessionOrigin);
       if (same) h.Authorization = 'Bearer ' + session.access;
+      if (same && session.expires && Date.now() >= session.expires) throw Error('Session token expired; reconnect');
       row.authentication = same ? 'active registered server token' : 'no bearer token for this destination';
       const fetchOpts = { method: x.method || 'GET', headers: h, redirect: 'follow', cache: 'no-store', signal };
       if (x.body != null && fetchOpts.method.toUpperCase() !== 'GET' && fetchOpts.method.toUpperCase() !== 'HEAD') {
