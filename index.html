@@ -19,7 +19,8 @@
       <button id="retryStalled">Retry stalled</button>
       <button id="verify">Verify all accounted for</button>
       <button id="rehash">Re-hash originals</button>
-      <button id="exportRun" class="primary">Save run folder / ZIP (originals only)</button>
+      <button id="exportFolder" class="primary">Save to folder (originals written directly to PC)</button>
+      <button id="exportZip" class="primary">Save single ZIP (one streamed compressed ZIP64)</button>
       <button id="compileJson">Compile questions + answers JSON</button>
       <button id="disconnect">Disconnect</button>
       <label>Run<select id="runSelect"></select></label>
@@ -62,7 +63,13 @@
     <label>Wait for response headers (seconds)<input id="headerSec" type="number" min="1" value="120"></label>
     <label>Wait with no incoming bytes (seconds)<input id="idleSec" type="number" min="1" value="120"></label>
     <label>Retry intervals (seconds, comma separated; the last one repeats)<input id="backoffSec" value="5,10,30,60,120,300"></label>
-    <label>Attempts when the server returns a warning<input id="warnAttempts" type="number" min="1" value="4"></label>
+    <label>Attempts when the server returns a warning (unused: a warning is never re-requested)<input id="warnAttempts" type="number" min="1" value="1"></label>
+    <label>Error-advisory database (JSON, read-only; used only after an error)<input id="advisoryUpload" type="file" accept=".json,application/json"></label>
+    <label><input id="useAdvisory" type="checkbox" checked> Consult the advisory database after errors</label>
+    <label><input id="autoCorrect" type="checkbox"> Send suggested corrections automatically (off: suggestions are only shown; use "Suggestions to Fetch")</label>
+    <button id="suggestToFetch">Suggestions to Fetch (review, not sent)</button>
+    <div id="advisoryNote" class="note">No error-advisory database loaded.</div>
+    <div id="capNote" class="note"></div>
   </div>
   <div id="grant" class="note"></div>
   <p class="note">Original response bytes are saved exactly as the browser delivers them, in their own database for each run. Retrieval finishes by itself and starts nothing else. Questions, logs, analysis findings and readable copies are kept in separate places and are never merged into response files. Tokens stay in memory.</p>
