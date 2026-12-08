@@ -417,7 +417,7 @@ function rawView(r) {
   const mime = r.headers?.['content-type'] || '';
   if (/^(image\/|application\/pdf|application\/octet-stream)/i.test(mime)) return r.rawBase64;
   const txt = textOf(r);
-  if ($('prettyJson')?.checked && txt.length <= 2000000) {
+  if ($('prettyJson')?.checked) {
     try { return JSON.stringify(JSON.parse(txt), null, 2); } catch {}
   }
   return txt;
@@ -875,7 +875,7 @@ function showPreview(f) {
     box.append(img);
   } else if (/text|json|xml|html/i.test(f.mime)) {
     let txt = new TextDecoder().decode(bytes);
-    if ($('prettyJson')?.checked && /json/i.test(f.mime) && txt.length <= 2000000) {
+    if ($('prettyJson')?.checked && /json/i.test(f.mime)) {
       try { txt = JSON.stringify(JSON.parse(txt), null, 2); } catch {}
     }
     const pre = el('pre', txt);
@@ -995,3 +995,25 @@ render();
 renderRefs();
 renderFiles();
 finishLogin().catch((e) => status('Login error: ' + e.message));
+
+
+let rowPage = -1, refPage = -1, filePage = -1;
+on('prevRows', () => {
+  const q = $('filter').value.toLowerCase();
+  const n = rows.slice(displayStart).filter((r) => groupMatches(r, responseGroup)).filter((r) => !q || [r.url, r.proposed, r.status, r.id, r.error, JSON.stringify(r.issues || [])].join(' ').toLowerCase().includes(q)).length;
+  rowPage = Math.max(0, (rowPage < 0 ? Math.ceil(n / 300) - 1 : rowPage) - 1);
+  render();
+});
+on('nextRows', () => {
+  if (rowPage >= 0) {
+    const q = $('filter').value.toLowerCase();
+    const n = rows.slice(displayStart).filter((r) => groupMatches(r, responseGroup)).filter((r) => !q || [r.url, r.proposed, r.status, r.id, r.error, JSON.stringify(r.issues || [])].join(' ').toLowerCase().includes(q)).length;
+    rowPage = Math.min(Math.max(0, Math.ceil(n / 300) - 1), rowPage + 1);
+  }
+  render();
+});
+on('showRefs', () => { refStart = 0; refPage = -1; renderRefs(); });
+on('prevRefs', () => { refPage = Math.max(0, (refPage < 0 ? Math.ceil((refs.length - refStart) / 150) - 1 : refPage) - 1); renderRefs(); });
+on('nextRefs', () => { if (refPage >= 0) refPage = Math.min(Math.max(0, Math.ceil((refs.length - refStart) / 150) - 1), refPage + 1); renderRefs(); });
+on('prevFiles', () => { filePage = Math.max(0, (filePage < 0 ? Math.ceil((files.length - fileStart) / 200) - 1 : filePage) - 1); renderFiles(); });
+on('nextFiles', () => { if (filePage >= 0) filePage = Math.min(Math.max(0, Math.ceil((files.length - fileStart) / 200) - 1), filePage + 1); renderFiles(); });
