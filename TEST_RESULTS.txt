@@ -1,7 +1,0 @@
-HCOOPER 1.1.0 — verification
-PASS Node original transport suite: 1,005 requests, duplicate requests, pagination, HTTP warnings/errors, zero/nonempty 403, partial body, 6 MiB exact bytes, cross-origin token isolation, stopped queue.
-PASS offline Chromium DOMParser: FHIR XML resources, warning, attachment references, next-page links; HTML and Binary base64 embedded images.
-PASS offline replay of user's Dec 7 archive: 402 request rows, 149 FHIR XML responses recognized, 737 resource occurrences, 69 file occurrences including 24 pictures, 82 issue occurrences, zero thrown inspection errors. Counts are occurrences, not unique clinical records. Archive not included in update.
-PASS ZIP file integrity and original image bytes, ZIP64 archive of 65,536 entries, all CRCs verified.
-PASS offline Chromium UI harness: live counters, raw response window, clear/restore display, attachment retrieval with mock transport, all-files ZIP, HTTP 403 ZIP with original body and index.
-NOT VERIFIED: live Cooper login and deployed GitHub Pages browser integration; local navigation blocked by environment policy. No changes to OAuth scope, token protection, user registration, or server permissions. No claim that external picture hosts will permit browser downloads.
