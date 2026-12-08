@@ -1,0 +1,22 @@
+body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; margin: 16px; max-width: 1180px; color: #1b2733; background: #f8fafc; }
+section { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; margin: 14px 0; }
+h1 { margin-bottom: 4px; }
+h2 { margin-top: 0; font-size: 16px; color: #0f172a; }
+label { display: block; margin: 6px 0; font-size: 14px; }
+input[type=text], textarea, select { width: 100%; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; font-size: 13px; padding: 6px; border: 1px solid #94a3b8; border-radius: 4px; }
+input[type=text] { width: 70%; }
+button { margin: 4px 6px 4px 0; padding: 7px 12px; border: 1px solid #1e40af; background: #1d4ed8; color: #fff; border-radius: 4px; cursor: pointer; font-weight: 500; }
+button:hover { background: #1e3a8a; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+code { background: #f1f5f9; padding: 2px 5px; border-radius: 3px; }
+pre { background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; overflow: auto; max-height: 520px; white-space: pre-wrap; word-break: break-word; font-size: 12px; }
+.card { border: 1px solid #94a3b8; border-radius: 6px; padding: 10px; margin: 10px 0; background: #fff; }
+.head { font-weight: 600; font-size: 14px; }
+.meta { font-size: 12px; color: #475569; margin: 4px 0; }
+.flag { font-size: 12px; padding: 3px 7px; border-radius: 3px; margin: 3px 0; }
+.warn { background: #fef3c7; } .over { background: #e0f2fe; } .ign { background: #fee2e2; } .gen { background: #e2e8f0; }
+.err { color: #b91c1c; font-weight: 600; }
+.dim { color: #64748b; }
+mark { background: #fde047; padding: 0 2px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#status { font-weight: 600; margin: 8px 0; color: #0f172a; }

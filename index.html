@@ -3,34 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cooper Raw Records Retriever</title>
-<style>
-  body { font-family: system-ui, sans-serif; margin: 16px; max-width: 1100px; }
-  section { border: 1px solid #ccc; border-radius: 6px; padding: 10px; margin: 12px 0; }
-  label { display: block; margin: 4px 0; font-size: 14px; }
-  input[type=text], textarea, select { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 13px; padding: 4px; }
-  input[type=text] { width: 60%; }
-  button { margin: 4px 4px 4px 0; padding: 6px 10px; }
-  code { background: #f2f2f2; padding: 1px 4px; border-radius: 3px; }
-  pre { background: #f7f7f7; border: 1px solid #ddd; padding: 8px; overflow: auto; max-height: 420px; white-space: pre-wrap; word-break: break-all; font-size: 12px; }
-  .card { border: 1px solid #bbb; border-radius: 6px; padding: 8px; margin: 10px 0; }
-  .head { font-weight: 600; }
-  .meta { font-size: 12px; color: #444; margin: 4px 0; }
-  .flag { font-size: 12px; padding: 2px 6px; border-radius: 3px; margin: 2px 0; }
-  .warn { background: #fff3cd; } .over { background: #d1ecf1; } .ign { background: #f8d7da; } .gen { background: #e2e3e5; }
-  .err { color: #b00; font-weight: 600; }
-  .dim { color: #777; }
-  mark { background: #ffe066; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  #status { font-weight: 600; margin: 8px 0; }
-</style>
+<title>Cooper Raw Records Retriever — Unrestricted Readable JSON</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <h1>Cooper Raw Records Retriever</h1>
-<p id="status">Not running.</p>
+<p id="status">Ready.</p>
 
 <section id="connectionSec">
-  <h2>Connection</h2>
+  <h2>1. SMART on FHIR Connection</h2>
   <label>Server base URL <input type="text" id="server" placeholder="https://fhir.example.org/r4"></label>
   <label>Client ID (public client) <input type="text" id="clientId" placeholder="cooper-raw-records"></label>
   <label>Scopes <input type="text" id="scopes" value="openid fhirUser launch/patient patient/*.read"></label>
@@ -41,29 +22,31 @@
 </section>
 
 <section id="settingsSec">
-  <h2>Options</h2>
-  <label><input type="checkbox" id="allowPatient" checked> Authenticated patient substitution (always shown in the log as an override entry)</label>
+  <h2>2. All Options (Unrestricted)</h2>
+  <label><input type="checkbox" id="allowPatient" checked> Authenticated patient substitution (${patient} &rarr; logged-in patient ID)</label>
+  <label><input type="checkbox" id="followPagination" checked> Automatically follow FHIR Bundle <code>link[relation="next"]</code> pagination pages (no page cap)</label>
   <label><input type="checkbox" id="includeGenerated" checked> Include generated questions in "Send every question"</label>
-  <label><input type="checkbox" id="expandSections" checked> Show response headers and response body sections expanded</label>
-  <label><input type="checkbox" id="lockAll"> Lock all controls during a running operation (off = only the running button is disabled; search and download stay available)</label>
-  <label><input type="checkbox" id="searchBase64" checked> Also search inside Base64 Attachment.data blocks (decoded copy only; stored bytes untouched)</label>
+  <label><input type="checkbox" id="expandSections" checked> Expand response headers &amp; readable JSON body sections by default</label>
+  <label><input type="checkbox" id="prettyJson" checked> Format JSON response bodies &amp; exports as readable indented JSON (2-space indent)</label>
+  <label><input type="checkbox" id="searchBase64" checked> Search inside Base64 <code>Attachment.data</code> blocks (any length, decoded copy)</label>
+  <label><input type="checkbox" id="lockAll"> Lock all buttons while running (off = search &amp; download stay active during retrieval)</label>
 </section>
 
 <section id="moduleSec">
-  <h2>Question module (JSON)</h2>
+  <h2>3. Question Module (JSON)</h2>
   <input type="file" id="moduleFile" accept=".json,.txt">
-  <textarea id="moduleText" rows="10" placeholder='[{"kind":"baseline","accept":"application/fhir+json","fallbackTypes":["Condition","Observation","DiagnosticReport"]}]'></textarea>
+  <textarea id="moduleText" rows="8" placeholder='[{"kind":"baseline","accept":"application/fhir+json","fallbackTypes":["Condition","Observation","DiagnosticReport"]}]'></textarea>
   <button id="loadModule">Load module</button>
   <div id="moduleInfo">No module loaded.</div>
 </section>
 
 <section id="termTemplateSec">
-  <details open><summary>Term&#8211;template generator (questions are held in memory until you send)</summary>
+  <details open><summary>4. Term &amp; Code Template Generator</summary>
     <div class="grid">
-      <div><label>Terms (one per line)</label><textarea id="terms" rows="4" placeholder="RSH115&#10;RSH181"></textarea></div>
-      <div><label>URL templates (one per line, ${term} and ${patient} supported)</label><textarea id="templates" rows="4" placeholder="Observation?patient=${patient}&code=${term}"></textarea></div>
+      <div><label>Terms / Codes (one per line)</label><textarea id="terms" rows="4" placeholder="RSH115&#10;RSH181"></textarea></div>
+      <div><label>URL templates (one per line, ${term} and ${patient} supported)</label><textarea id="templates" rows="4" placeholder="Observation?patient=${patient}&amp;code=${term}"></textarea></div>
     </div>
-    <label>Accept for generated questions <input type="text" id="genAccept" value="application/fhir+json"></label>
+    <label>Accept header for generated questions <input type="text" id="genAccept" value="application/fhir+json"></label>
     <button id="generate">Generate questions</button>
     <button id="clearGenerated">Clear generated questions</button>
     <div id="generatedInfo">No generated questions.</div>
@@ -72,26 +55,27 @@
 </section>
 
 <section id="actionsSec">
-  <h2>Actions</h2>
+  <h2>5. Run &amp; Export Readable JSON (No TAR)</h2>
   <button id="sendAll">Send every question</button>
-  <button id="repeat">Repeat questions</button>
-  <button id="downloadZip">Download ZIP</button>
-  <button id="saveFolder">Save to folder</button>
+  <button id="repeat">Repeat sent questions</button>
+  <button id="downloadJson">Download Combined Readable JSON</button>
+  <button id="downloadZip">Download ZIP (Readable JSON + Raw Files)</button>
+  <button id="saveFolder">Save to Folder (Readable JSON + Raw Files)</button>
 </section>
 
 <section id="searchSec">
-  <h2>Search received responses</h2>
-  <input type="text" id="searchBox" placeholder="search text">
+  <h2>6. Search Received Responses (No Result Cap)</h2>
+  <input type="text" id="searchBox" placeholder="Search text across all responses &amp; decoded Base64 attachments...">
   <button id="searchBtn">Search</button>
   <select id="searchMode">
     <option value="full">Show full matching record (no size limit)</option>
-    <option value="snippet">Snippet: 60 chars before/after</option>
+    <option value="snippet">Snippet: 80 chars before/after</option>
   </select>
   <div id="searchResults"></div>
 </section>
 
 <section id="entriesSec">
-  <h2>Recorded entries</h2>
+  <h2>7. Recorded Entries</h2>
   <div id="entries"></div>
 </section>
 
