@@ -1,317 +1,587 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HCooper Direct Record — Manual revision</title><style>
-:root{color-scheme:light dark;font:14px system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:Canvas;color:CanvasText}header{position:sticky;top:0;background:Canvas;border-bottom:1px solid GrayText;padding:10px;z-index:2}main{max-width:1500px;margin:auto;padding:10px}section,details{border:1px solid GrayText;border-radius:7px;margin:10px 0;padding:10px}h2{font-size:17px;margin:0 0 8px}h3{font-size:15px}summary{cursor:pointer;font-weight:bold}.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:5px 0}.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}.fields label,label:has(textarea){display:grid;gap:4px}button,input,textarea,select{font:inherit;padding:5px}button{cursor:pointer}textarea{width:100%;min-height:100px;resize:vertical}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0;font:12px ui-monospace,monospace}#window{max-height:62vh;overflow:auto;border:1px solid GrayText;padding:6px}.item{padding:7px;border-bottom:1px solid GrayText;overflow-wrap:anywhere}.question{color:light-dark(#164f96,#8fbaff)}.answer{color:light-dark(#9c2626,#ffa6a6)}.muted{color:GrayText}.warn{font-weight:bold;color:light-dark(#a02716,#ffad92)}.removed{opacity:.55}#counts{overflow-wrap:anywhere;font-size:12px}#activity{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}#detailBody{max-height:65vh;overflow:auto}input[type=file]{max-width:100%}.panel{min-width:0;border:1px solid GrayText;padding:8px;border-radius:6px}.panel textarea{min-height:150px}
-
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Medical Record Downloader</title>
+<style>
+:root{color-scheme:light dark;font:14px system-ui,sans-serif}*{box-sizing:border-box}
+body{margin:0;background:Canvas;color:CanvasText}
+header{position:sticky;top:0;z-index:2;background:Canvas;border-bottom:1px solid GrayText;padding:8px 10px}
+main{max-width:1400px;margin:auto;padding:10px}
+section,details{border:1px solid GrayText;border-radius:6px;margin:8px 0;padding:8px}
+summary{cursor:pointer;font-weight:bold}h2{font-size:15px;margin:0 0 6px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px}
+label{display:grid;gap:2px}button,input,select,textarea{font:inherit;padding:4px}button{cursor:pointer}
+textarea{width:100%;min-height:90px;font:12px ui-monospace,monospace}
+#codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:6px;margin-top:6px}
+#counts{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:6px}
+.c{border:1px solid GrayText;border-radius:5px;padding:4px 6px}.c b{display:block;font-size:18px}
+#list{max-height:24vh;overflow:auto;border:1px solid GrayText;font:12px ui-monospace,monospace}
+.row{padding:3px 6px;border-bottom:1px solid #8884;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.sel{background:Highlight;color:HighlightText}.bad{color:#c0392b}.ok{color:#1e8449}
+.pane{border:1px solid GrayText;border-radius:5px;margin:6px 0;padding:6px}.pane h3{margin:0 0 4px;font-size:15px;font-weight:800;letter-spacing:.03em}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px ui-monospace,monospace;max-height:36vh;overflow:auto}
+#status,#persist{font-size:12px}#issues{max-height:18vh}
 </style></head><body>
-<header><strong>HCooper Direct Record — Manual revision</strong><div id="quick" class="bar"></div><div id="counts"></div><div id="activity" role="status"></div></header><main>
-<details open><summary>SMART connection</summary><div class="fields" id="connectionFields"></div><div id="auth" class="bar"></div></details>
-<section><h2>1 · Main Run, storage and downloads</h2><div class="bar"><label>Storage <select id="storage"><option value="database">Database</option><option value="memory">Memory</option><option value="disk">Write to Disk</option></select></label><label>Run <select id="run"></select></label><label>Execution <select id="execution"><option value="all">All prepared requests / Search + Read</option><option value="search">Search Only (my labels)</option><option value="read">Read Only (my labels)</option><option value="searchFirst">Search First, Read Later</option><option value="readFirst">Read First, Search Later</option></select></label></div><div id="runs" class="bar"></div><div class="bar"><label>Optional filtered export scope <select id="scope"><option value="all">Entire selected run</option><option value="main">Main Run</option><option value="current">Current operation</option><option value="new">New or changed</option><option value="follow">Follow Links</option><option value="next">Next Pages</option><option value="picture">Pictures</option><option value="attachment">Attachments</option><option value="smart">Smart Discovery</option><option value="fetch">Fetch</option><option value="recovery">Recovery</option><option value="connection">Connection</option><option value="import">Imported files</option></select></label><label>Optional body source <select id="bodySource"><option value="any">All available (fallback)</option><option value="memory">Memory only</option><option value="database">Database only</option><option value="disk">Disk only</option></select></label><label><input type="checkbox" id="stream">Direct file writing</label></div><div id="downloads" class="bar"></div></section>
-<section><h2>2 · JSON, Terms and Templates</h2><div id="inputs" class="panels"></div><div id="inputActions" class="bar"></div><details><summary>Term search methods</summary><p>Editable starter templates are always available, without Cooper metadata. Every ordinary term is expanded using the listed methods. Unsupported methods may return errors; those responses are recorded. Complete GET paths are sent directly. Prepare is optional; Run sends immediately.</p><textarea id="methods" placeholder="Observation?code=${term}&#10;Practitioner?name=${term}"></textarea><div id="methodActions" class="bar"></div><div id="advertised"></div></details></section>
-<section><h2>3 · Section 2 — learning and secondary runs (manual start)</h2><p>After Main Run finishes, pauses or stops, press Start Section 2. Pause stops scheduling and interrupts current transfers; their received bytes remain available. Start Section 2 does not wait for interrupted transfers or database writes. Learning never starts automatically after Main Run.</p><div id="follow" class="bar"></div><label>Fetch explicit GET requests<textarea id="fetch"></textarea></label><div id="fetchActions" class="bar"></div><label><input type="checkbox" id="cascade">Follow links after each secondary batch (including repeated addresses; Pause or Stop whenever you choose)</label><details><summary>Second database / Found but not yet explored</summary><div id="learningActions" class="bar"></div><div id="categories" class="bar"></div><textarea id="manualEvidence" placeholder="Add or edit inventory evidence JSON"></textarea><label>Follow-up methods, one per line (placeholders: ${value} ${system} ${resourceType} ${id}). Candidates are selected with Display search plus this kind filter.<textarea id="learnMethods"></textarea></label><label>Candidate kind <select id="candKind"><option value="all">All kinds</option><option value="scalar">scalar</option><option value="identifier">identifier (system + value)</option><option value="resource">resource (type + id)</option><option value="field">field / JSON path</option><option value="location">location</option><option value="provider-reference">provider-reference</option></select></label></details></section>
-<section><h2>4 · Live, preview, history and evidence</h2><div id="tabs" class="bar"></div><div class="bar"><label>Display search <input id="filter"></label><label><input type="checkbox" id="auto" checked>Auto-scroll</label><div id="viewActions" class="bar"></div></div><div id="viewInfo"></div><div id="window"></div><details id="detail" hidden open><summary>Original / evidence</summary><div id="detailActions" class="bar"></div><pre id="detailBody"></pre></details></section>
-<details open><summary>5 · Temporary Smart / Manual operation settings</summary><label>Target <select id="target"><option>main</option><option>picture</option><option>attachment</option><option>follow</option><option>smart</option><option>recovery</option><option>fetch</option><option>next</option></select></label><div class="panels"><div><h3>Smart proposal</h3><pre id="suggestion"></pre><div id="smartActions" class="bar"></div></div><div><h3>Manual settings</h3><div id="settings" class="fields"></div><div id="settingActions" class="bar"></div></div></div><label>Settings JSON<textarea id="program"></textarea></label><input id="programFile" type="file"><div id="programActions" class="bar"></div></details>
-<details open><summary>Database and archive import / export</summary><div id="dbActions" class="bar"></div><label>Private seed / Learning JSON <input id="seed" type="file"></label><label>Run Support JSON <input id="support" type="file"></label><label>Original folder <input id="folder" type="file" multiple webkitdirectory></label><label>Original ZIP <input id="zip" type="file"></label><div id="importActions" class="bar"></div></details>
-</main><script type="module">
-// ================= CAPTURE AND CONNECTION =================
-// Capture-only module. No imports from planner, learning, exports or UI.
-const now=()=>new Date().toISOString();
-const message=e=>e?.message??String(e);
-const request=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-function database(name,stores){const r=indexedDB.open(name,1);r.onupgradeneeded=()=>{for(const s of stores)if(!r.result.objectStoreNames.contains(s))r.result.createObjectStore(s)};return new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);r.onblocked=()=>no(Error('Browser database open blocked by another tab'))})}
-const get=(d,s,k)=>request(d.transaction(s).objectStore(s).get(k));
-const all=(d,s)=>request(d.transaction(s).objectStore(s).getAll());
-const tx=(d,stores,fn)=>new Promise((ok,no)=>{const t=d.transaction(stores,'readwrite');t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error??Error('Database transaction failed'));try{fn(t)}catch(e){t.abort();no(e)}});
-const put=(d,s,k,v)=>tx(d,[s],t=>t.objectStore(s).put(v,k));
-async function fileHandle(dir,path,create=false){const names=path.split('/');for(const n of names.slice(0,-1))dir=await dir.getDirectoryHandle(n,{create});return dir.getFileHandle(names.at(-1),{create})}
-async function writeFile(dir,path,parts){const w=await (await fileHandle(dir,path,true)).createWritable();try{for await(const b of parts)await w.write(b);await w.close()}catch(e){try{await w.abort()}catch(a){console.error('File abort failed',a)}throw e}}
-class Archive{
-  static async open(){const a=new Archive;await a.reopen();return a}
-  runs=new Map;rows=new Map;events=[];buffers=new Map;folders=new Map;counter=0;folder=null;db=null;
-  id(kind){return `LOCAL-${Date.now()}-${kind}-${++this.counter}`}
-  async reopen(){if(this.dbOpening)return this.dbOpening;this.dbOpening=this.openAndMerge();try{return await this.dbOpening}finally{this.dbOpening=null}}
-  async openAndMerge(){try{if(!this.db)this.db=await database('HCooper-Straight-Support',['runs','rows','chunks','events','folders']);for(const r of await all(this.db,'runs'))if(!this.runs.has(r.id))this.runs.set(r.id,r);for(const r of await all(this.db,'rows')){const m=this.rows.get(r.id);if(!m)this.rows.set(r.id,r);else if(m.revision!==r.revision||m.bytes!==r.bytes||m.chunks!==r.chunks){(m.otherCopies??=[]).push({source:'database',revision:r.revision,bytes:r.bytes,chunks:r.chunks,state:r.state,status:r.status,record:r});this.events.push({id:this.id('EVENT'),at:now(),text:'Memory and database copies differ; both kept',detail:{id:r.id,memory:{revision:m.revision,bytes:m.bytes},database:{revision:r.revision,bytes:r.bytes}}})}}const ids=new Set(this.events.map(e=>e.id));for(const e of await all(this.db,'events'))if(!ids.has(e.id))this.events.push(e)}catch(e){this.events.push({id:this.id('EVENT'),at:now(),text:'Database unavailable; memory remains available',detail:{error:message(e)}})}return this}
-  async storageDB(){if(this.db)return this.db;if(this.dbOpening)await this.dbOpening;if(!this.db)throw Error('Browser database unavailable; memory is retained');return this.db}
-  async log(text,detail={}){const e={id:this.id('EVENT'),at:now(),text,detail};this.events.push(e);this.queueWrite(e.id,async()=>{try{await put(await this.storageDB(),'events',e.id,e)}catch(err){e.storageError=message(err)}});return e}
-  async recordError(row,stage,e){const info={stage,error:message(e),at:now()};if(row){(row.storageProblems??=[]).push(info);row.storageError=info.error}await this.log('Storage problem; available memory retained',{id:row?.id,...info})}
-  async newRun(mode){let id=this.id('RUN');while(this.runs.has(id))id=this.id('RUN');const r={id,mode,created:now(),sequence:0};this.runs.set(id,r);if(mode==='disk'){if(this.folder)this.folders.set(id,this.folder);else void this.log('Disk folder not selected; starting in memory. Choose disk folder whenever you wish.',{run:id})}if(mode!=='memory')this.queueWrite(id,async()=>{try{const d=await this.storageDB();await put(d,'runs',id,r);if(mode==='disk'&&this.folders.has(id))await put(d,'folders',id,this.folders.get(id))}catch(e){await this.recordError(null,'Save run',e)}});return r}
-  async root(run){let h=this.folders.get(run.id);if(!h&&this.db)h=await get(this.db,'folders',run.id);if(!h&&run.mode==='disk'&&this.folder)h=this.folder;if(!h)throw Error('Disk folder not available');this.folders.set(run.id,h);return h}
-  pendingWrites=new Set; writeTails=new Map;
-  queueWrite(key,fn){const p=(this.writeTails.get(key)??Promise.resolve()).then(fn).catch(e=>{this.events.push({id:this.id('EVENT'),at:now(),text:'Persistence task failed',detail:{key,error:message(e)}})});this.writeTails.set(key,p);this.pendingWrites.add(p);p.finally(()=>{this.pendingWrites.delete(p);if(this.writeTails.get(key)===p)this.writeTails.delete(key)});return p}
-  async save(row){this.rows.set(row.id,row);if(this.runs.get(row.run)?.mode!=='memory'){const snapshot=structuredClone(row);this.queueWrite(row.id,async()=>{try{await put(await this.storageDB(),'rows',row.id,snapshot)}catch(e){await this.recordError(row,'Save request metadata',e)}})}}
-  async add(run,operation,q){const row={id:`${run.id}-Q-${++run.sequence}`,run:run.id,operation,q:structuredClone(q),state:'queued',chunks:0,bytes:0,revision:0,created:now()};this.rows.set(row.id,row);if(run.mode!=='memory'){const snapshot=structuredClone(row),runCopy=structuredClone(run);this.queueWrite(row.id,async()=>{try{await tx(await this.storageDB(),['runs','rows'],t=>{t.objectStore('runs').put(run,run.id);t.objectStore('rows').put(snapshot,row.id)})}catch(e){await this.recordError(row,'Save new request',e)}})}return row}
-  async append(row,bytes){const run=this.runs.get(row.run),n=row.chunks;const copy=bytes.slice();if(!this.buffers.has(row.id))this.buffers.set(row.id,[]);this.buffers.get(row.id)[n]=copy;row.chunks++;row.bytes+=copy.byteLength;row.revision++;this.rows.set(row.id,row);if(run.mode==='memory')return;const snapshot=structuredClone(row);this.queueWrite(row.id,async()=>{try{if(run.mode==='disk'){await writeFile(await this.root(run),`${run.id}/${row.operation}/${row.id}/${n}.chunk`,[copy]);await put(await this.storageDB(),'rows',row.id,snapshot)}else await tx(await this.storageDB(),['rows','chunks'],t=>{t.objectStore('chunks').put(copy,[row.id,n]);t.objectStore('rows').put(snapshot,row.id)})}catch(e){await this.recordError(row,`Persist chunk ${n}`,e)}})}
-  async chunk(row,n,source='any'){const run=this.runs.get(row.run)??{id:row.run};const errors=[];const ways=source==='any'?['memory','database','disk']:[source];for(const way of ways){try{let b;if(way==='memory')b=this.buffers.get(row.id)?.[n];else if(way==='database'&&this.db)b=await Promise.race([get(this.db,'chunks',[row.id,n]),new Promise((_,no)=>setTimeout(()=>no(Error('Database read timed out after 20s')),20000))]);else if(way==='disk'&&(run.mode==='disk'||this.folders.has(run.id)))b=new Uint8Array(await (await (await fileHandle(await this.root(run),`${run.id}/${row.operation}/${row.id}/${n}.chunk`)).getFile()).arrayBuffer());if(b!==undefined&&b!==null)return {bytes:b,source:way,index:n}}catch(e){errors.push({source:way,error:message(e)})}}return {index:n,missing:true,errors};}
-  async *body(row,source='any',report=[]){for(let n=0;n<row.chunks;n++){const x=await this.chunk(row,n,source);if(x.missing){report.push(x);continue}yield x.bytes}}
-  async blob(row,source='any',report=[]){const parts=[];try{for await(const b of this.body(row,source,report))parts.push(b)}catch(e){report.push({missing:true,error:message(e)})}return new Blob(parts,{type:row.contentType||'application/octet-stream'})}
-  async clearRun(run){const rs=[...this.rows.values()].filter(r=>r.run===run.id);if(run.mode!=='memory'&&this.db)await tx(this.db,['runs','rows','chunks','folders'],t=>{for(const r of rs){t.objectStore('rows').delete(r.id);for(let n=0;n<r.chunks;n++)t.objectStore('chunks').delete([r.id,n])}t.objectStore('runs').delete(run.id);t.objectStore('folders').delete(run.id)});for(const r of rs){this.rows.delete(r.id);this.buffers.delete(r.id)}this.runs.delete(run.id);this.folders.delete(run.id)}
-}
-// Login and renewal only. The runner calls headers() synchronously, never reauthorizes per request.
-const b64url=b=>btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-class Connection{
-  profile={base:'https://epicproxy.et0578.epichosted.com/FHIRProxy/api/FHIR/R4',client:'29cf1ed3-66d6-41b0-a8b1-7c37567c1631',redirect:location.origin+location.pathname,scope:'openid fhirUser patient/*.rs',authorization:'',tokenEndpoint:'',accept:''};token=null;timer=null;running=false;refreshing=null;notify=()=>{};
-  load(){try{const s=localStorage.getItem('HCooper-Straight-profile');if(s)Object.assign(this.profile,JSON.parse(s))}catch(e){this.notify('Saved connection preferences unavailable',{error:message(e)})}}
-  save(){try{localStorage.setItem('HCooper-Straight-profile',JSON.stringify(this.profile))}catch(e){this.notify('Connection preferences not saved; current settings remain in memory',{error:message(e)})}}
-  resolve(path){return new URL(path,this.profile.base.replace(/\/$/,'')+'/').href}
-  headers(url,explicit){const h=new Headers(explicit??{});if(!h.has('Authorization')&&this.token?.access_token&&new URL(url).origin===new URL(this.profile.base).origin)h.set('Authorization','Bearer '+this.token.access_token);if(this.profile.accept&&!h.has('Accept'))h.set('Accept',this.profile.accept);return h}
-  async login(){this.save();if(!this.profile.authorization||!this.profile.tokenEndpoint)throw Error('Discover SMART endpoints or enter them before login');const state=b64url(crypto.getRandomValues(new Uint8Array(24))),verifier=b64url(crypto.getRandomValues(new Uint8Array(48))),challenge=b64url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));sessionStorage.setItem('HCooper-Straight-login',JSON.stringify({state,verifier,profile:this.profile}));const u=new URL(this.profile.authorization);for(const [k,v] of Object.entries({response_type:'code',client_id:this.profile.client,redirect_uri:this.profile.redirect,scope:this.profile.scope,aud:this.profile.base,state,code_challenge:challenge,code_challenge_method:'S256'}))u.searchParams.set(k,v);location.assign(u.href)}
-  async callback(){const p=new URLSearchParams(location.search);if(p.has('error'))throw Error(`${p.get('error')}: ${p.get('error_description')??''}`);if(!p.has('code'))return;const s=JSON.parse(sessionStorage.getItem('HCooper-Straight-login')??'null');if(!s||p.get('state')!==s.state)throw Error('OAuth callback state mismatch');this.profile=s.profile;await this.exchange({grant_type:'authorization_code',code:p.get('code'),redirect_uri:s.profile.redirect,client_id:s.profile.client,code_verifier:s.verifier});sessionStorage.removeItem('HCooper-Straight-login');history.replaceState(null,'',location.pathname);this.save()}
-  async exchange(params){const r=await fetch(this.profile.tokenEndpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)});if(!r.ok){const raw=await r.text();let diagnostic;try{const x=JSON.parse(raw);const red=[],safe={};for(const [kk,vv] of Object.entries(x)){if(/token|code|secret|assertion|password|verifier/i.test(kk)&&kk!=='error_description'){safe[kk]='[REDACTED]';red.push(kk)}else safe[kk]=vv}diagnostic={...safe,redactedFields:red}}catch{diagnostic={note:'Non-JSON OAuth error body not stored to avoid saving credentials',length:raw.length}}this.notify('OAuth token endpoint failure',{status:r.status,statusText:r.statusText,diagnostic});throw Error(`OAuth token endpoint HTTP ${r.status}`);}const t=await r.json();if(!t.access_token)throw Error('OAuth response did not contain an access token');this.token={...this.token,...t,issued:Date.now()};this.notify('Authorization received',{expires_in:t.expires_in,scope:t.scope});this.schedule()}
-  async renew(){if(this.refreshing)return this.refreshing;if(!this.token?.refresh_token)throw Error('Cooper did not issue a refresh token; re-login may be required');this.refreshing=this.exchange({grant_type:'refresh_token',refresh_token:this.token.refresh_token,client_id:this.profile.client});try{await this.refreshing}finally{this.refreshing=null}}
-  schedule(){clearTimeout(this.timer);if(!this.running||!this.token)return;const seconds=Number(this.token.expires_in??3600);const age=Date.now()-this.token.issued;const delay=Math.max(0,Math.min(58*60,Math.max(1,seconds-120))*1000-age);this.timer=setTimeout(()=>this.renew().catch(e=>this.notify('Authorization renewal failed',{error:message(e)})),delay)}
-  start(){this.activeRuns=(this.activeRuns??0)+1;this.running=true;this.schedule()}
-  end(){this.activeRuns=Math.max(0,(this.activeRuns??0)-1);if(!this.activeRuns){this.running=false;clearTimeout(this.timer)}}
-  logout(){this.activeRuns=0;this.end();this.token=null;sessionStorage.removeItem('HCooper-Straight-login');this.notify('Local authorization cleared')}
-}
-const defaults=()=>({workers:5,spacing:0,wait:0,idle:0,retries:0,delay:5});
-const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
-class Runner{
-  constructor(archive,connection,onChange){this.a=archive;this.c=connection;this.change=onChange}
-  active=false;paused=false;stopped=false;controllers=new Map;live=new Map;settings=defaults();operation='';
-  emit(row,text=''){if(!this.live.has(row.id)){this.live.set(row.id,{row,text:''});while(this.live.size>20)this.live.delete(this.live.keys().next().value)}const x=this.live.get(row.id);x.row=row;x.text=(x.text+text).slice(-16384);this.change()}
-  cancel(id){const r=this.a.rows.get(id);if(r?.state==='queued'){r.state='cancelled';r.error='Cancelled by user';this.a.save(r).catch(e=>this.a.log('Cancellation storage error',{error:message(e),id}))}else this.controllers.get(id)?.abort('Cancelled by user')}
-  pauseNow(){this.paused=true;for(const c of this.controllers.values())c.abort('Paused by user; available bytes preserved')}
-  stop(){this.stopped=true;for(const c of this.controllers.values())c.abort('Stopped by user')}
-  async one(row){const q=row.q;let timer,idle,controller=new AbortController(),decoder=new TextDecoder(),s={...this.settings};this.controllers.set(row.id,controller);try{
-    // This is the sole medical request dispatch. No warning, patient, scope, history or term checks.
-    if((q.method??'GET').toUpperCase()!=='GET')throw Error('Local non-transmission: this app sends GET retrieval only');
-    const url=this.c.resolve(String(q.path??''));row.url=url;row.method='GET';const h=this.c.headers(url,q.headers);row.started=now();row.state='attempted';await this.a.save(row);this.emit(row);
-    if(s.wait>0)timer=setTimeout(()=>controller.abort('Configured response wait elapsed'),s.wait*1000);
-    const res=await fetch(url,{method:'GET',headers:h,signal:controller.signal});clearTimeout(timer);row.status=res.status;row.statusText=res.statusText;row.responseURL=res.url;row.headers=[...res.headers];row.contentType=res.headers.get('content-type')??'';row.state='receiving';await this.a.save(row);this.emit(row);
-    const reader=res.body?.getReader();if(reader){while(true){if(s.idle>0)idle=setTimeout(()=>controller.abort('Configured transfer idle elapsed'),s.idle*1000);const part=await reader.read();clearTimeout(idle);if(part.done)break;await this.a.append(row,part.value);this.emit(row,decoder.decode(part.value,{stream:true}))}}else{const b=new Uint8Array(await res.arrayBuffer());if(b.length)await this.a.append(row,b);this.emit(row,decoder.decode(b,{stream:true}))}this.emit(row,decoder.decode());row.state='complete';
-  }catch(e){row.error=controller.signal.aborted?String(controller.signal.reason):message(e);row.state=row.status!==undefined?(row.bytes?'partial':'response-error'):(row.started?'network-error':'not-sent');await this.a.log('Request failure',{id:row.id,error:row.error,state:row.state})}finally{clearTimeout(timer);clearTimeout(idle);this.controllers.delete(row.id);row.finished=now();row.revision++;try{await this.a.save(row)}catch(e){row.storageError=message(e);await this.a.log('Final row save failed',{id:row.id,error:row.storageError})}this.emit(row)}}
-  async run(run,operation,questions,settings,existing=null){if(this.active)throw Error('An operation is already running');this.active=true;this.paused=false;this.stopped=false;this.operation=operation;this.settings={...defaults(),...settings};this.c.start();const rows=[];try{if(existing)rows.push(...existing);else for(const q of questions)rows.push(await this.a.add(run,operation,q));let cursor=0;const workers=new Set;while((cursor<rows.length||workers.size)&&!this.stopped){if(this.paused){await Promise.allSettled(workers);break}while(cursor<rows.length&&workers.size<Math.max(1,Math.floor(Number(this.settings.workers)||1))&&!this.paused&&!this.stopped){const r=rows[cursor++];if(r.state==='cancelled')continue;let p=this.one(r).finally(()=>workers.delete(p));workers.add(p);if(this.settings.spacing>0)await sleep(this.settings.spacing*1000)}if(workers.size)await Promise.race(workers)}await Promise.allSettled(workers);if(this.paused&&!this.stopped)for(const r of rows.slice(cursor)){if(r.state==='queued'){r.state='paused';await this.a.save(r)}}if(this.stopped)for(const r of rows.slice(cursor)){if(r.state==='queued'){r.state='not-sent';r.error='Run stopped by user';await this.a.save(r)}}return rows}finally{this.active=false;this.c.end();this.change()}}
-}
+<header><strong>Medical Record Downloader</strong>
+<div class="bar"><button id="bRun">Run</button><button id="bPause">Pause</button><button id="bResume">Resume</button><button id="bRetry">Retry failed</button><button id="bStop">Stop</button>
+<span id="status"></span><span id="persist"></span></div></header>
+<main>
+<details open><summary>1 · Connection</summary>
+<div class="fields" id="connFields"></div>
+<div class="bar"><button id="bDisc">Discover endpoints</button><button id="bLogin">Login</button><button id="bRenew">Renew</button><button id="bLogout">Logout</button><span id="auth"></span></div></details>
 
+<section><h2>2 · Requests (GET for records; POST only for _search)</h2>
+<div class="bar"><label>Patient ID (PT) <input id="ptId" style="width:min(560px,90vw)" placeholder="paste the long patient ID once" spellcheck="false" autocomplete="off"></label><button id="bStd">Add starter searches for this patient</button></div>
+<div class="muted" style="font-size:12px">Write <b>{patient}</b> anywhere in a request, a POST body or a JSON file; it is replaced with this ID when you press Run or Check input.</div>
+<textarea id="input" placeholder="One request per line.&#10;GET:  Patient/example   or   Observation?code=1234&#10;POST search:  POST Observation/_search patient=ID&amp;category=laboratory&#10;(JSON instruction files also accepted)"></textarea>
+<div class="bar"><label>Add files <input type="file" id="files" multiple></label><label>Add folder <input type="file" id="dir" multiple webkitdirectory></label><button id="bClearFiles">Clear loaded files</button><span id="fileInfo"></span></div>
+<div class="bar"><label>Storage <select id="storage"><option value="browser">Browser database</option><option value="disk">Disk folder (streams to file)</option></select></label><button id="bFolder">Choose disk folder</button>
+<label>Parallel <input type="number" id="workers" value="3" min="1" max="10" style="width:70px"></label>
+<label>Response wait s (0=off) <input type="number" id="wait" value="0" min="0" style="width:80px"></label>
+<label>Transfer idle s (0=off) <input type="number" id="idle" value="0" min="0" style="width:80px"></label>
+<button id="bPrep">Check input</button></div>
+<div class="pane"><h3>Input report (every unrecognized or unsent entry)</h3><pre id="issues"></pre></div></section>
 
-// ================= PREPARATION AND LEARNING =================
-// Only input authoring and post-capture knowledge. Nothing in this module can veto a queued request.
+<section><h2>3 · Run counters</h2>
+<div class="bar"><label>Run <select id="runSel"></select></label><button id="bDel">Delete run</button><button id="bVerify">Verify storage</button><button id="bRescue">Retry saving unsaved bytes</button></div>
+<div id="counts"></div><div id="codes" class="bar"></div></section>
 
-const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
-function prepare(text,source){
- const questions=[],pnotes=[];
- function add(path,input,field,options={}){let method=options.method??'GET';const m=String(path).match(/^\s*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+([\s\S]+)$/i);if(m){method=m[1];path=m[2]}questions.push({path:String(path),method,operation:options.operation??'unspecified',headers:options.headers??{},input,source,field})}
- function walk(x,field){
-  if(Array.isArray(x)){x.forEach((v,i)=>walk(v,`${field}[${i}]`));return}
-  if(typeof x==='string'){add(x,x,field);return}
-  if(x===null||typeof x!=='object'){add(String(x),x,field);return}
-  let made=false;
-  for(const name of ['path','url','question','request']){if(typeof x[name]==='string'){add(x[name],x,`${field}.${name}`,x);made=true}}
-  if(typeof x.resourceType==='string'&&x.parameters&&typeof x.parameters==='object'){const p=new URLSearchParams;for(const [name,v] of Object.entries(x.parameters))for(const a of Array.isArray(v)?v:[v])p.append(name,String(a));add(x.resourceType+(p.size?'?'+p.toString():''),x,field,{...x,operation:x.operation??'search'});made=true}
-  if(x.kind==='metadata'){add('metadata',x,field,{operation:'read'});made=true}
-  if(x.kind==='patient-read'&&own(x,'patient')){add('Patient/'+encodeURIComponent(x.patient),x,field,{operation:'read'});made=true}
-  if(x.kind==='baseline'){for(const type of x.types??x.resourceTypes??[]){const p=new URLSearchParams(x.parameters??{});add(type+(p.size?'?'+p.toString():''),x,field,{operation:'search'});made=true}}
-  for(const [name,v] of Object.entries(x)){
-   if(['steps','requests','questions','queries','instructions','plans','modules'].includes(name)){if(Array.isArray(v)&&!v.length)continue;walk(v,`${field}.${name}`);made=true}
-   else if(['path','url','question','request'].includes(name)&&v&&typeof v==='object'){walk(v,`${field}.${name}`);made=true}
-   else if(v&&typeof v==='object'&&!['headers','parameters','input','resourceTypes','types'].includes(name)){walk(v,`${field}.${name}`);made=true}
-  }
-  // An unfamiliar standalone object is not dropped or interpreted as a known FHIR query.
-  // Its literal JSON text is a destination attempt; the complete supplied input stays on the row.
-  if(!made)pnotes.push({isNote:true,field,source,input:x,error:'Unrecognized JSON instruction; not converted to a request. Use path/url/question/request, resourceType+parameters, or an explicit GET path.'});
- }
- if(text.trim()){let parsed,valid=false;try{parsed=JSON.parse(text);valid=true}catch{}if(valid){walk(parsed,'$')}else if(/^\s*[\[{]/.test(text)){add(text,text,'$')}else for(const [i,line] of text.split(/\r?\n/).entries())if(line.trim())add(line,line,`line ${i+1}`)}
- return{questions,notes:pnotes};
-}
-function terms(text,templates){const questions=[],notes=[];const starter=()=>DEFAULT_METHODS.split(/\r?\n/).filter(s=>s.trim());const methods=templates.length?[...new Set(templates)]:starter();if(!templates.length)notes.push({isNote:true,error:'Template list was empty; editable starter templates were used for this run.'});for(const [n,line] of text.split(/\r?\n/).entries()){const term=line.trim();if(!term)continue;for(const t of methods){if(!t.includes('${term}')){notes.push({isNote:true,field:`line ${n+1}`,input:t,error:'Template has no ${term} placeholder; not applied to Terms. Put standalone requests in JSON/Fetch.'});continue}questions.push({path:t.replaceAll('${term}',encodeURIComponent(term)),method:'GET',operation:'search',source:'Terms',input:line,template:t,field:`line ${n+1}`})}}return{questions,notes}}
+<section><h2>4 · Follow (manual, GET only, from the selected run)</h2>
+<div class="bar"><button id="bInv">Scan originals / inventory</button><button id="bInvSave">Download inventory.json</button>
+<button id="fNext">Next pages</button><button id="fLinks">Follow links</button><button id="fAtt">Attachments</button><button id="fPic">Pictures</button>
+<label><input type="checkbox" id="autoNext"> Keep following next pages until none</label></div>
+<pre id="invInfo" style="max-height:12vh"></pre></section>
 
-function capabilityMethods(c){const r=[];for(const rest of c?.rest??[])for(const resource of rest.resource??[])for(const p of resource.searchParam??[])r.push({template:resource.type+'?'+encodeURIComponent(p.name)+'=${term}',type:p.type,documentation:p.documentation});return r}
-const itemKey=i=>JSON.stringify([i.kind,i.system??'',i.value,i.owner??'']);
-class Knowledge{
- static async open(){const k=new Knowledge;await k.openStorage();return k}
- async openStorage(){if(this.db)return;this.db=await database('HCooper-Straight-Learning',['items','observations','processed']);for(const i of await all(this.db,'items'))if(!this.items.has(itemKey(i)))this.items.set(itemKey(i),i);for(const o of await all(this.db,'observations'))if(!this.observations.has(o.id))this.observations.set(o.id,o);for(const p of await all(this.db,'processed'))if(!this.processed.has(p.id))this.processed.set(p.id,p.revision)}
- items=new Map;observations=new Map;processed=new Map;dirty=new Map;
- add(i){i={...i,value:String(i.value??''),category:i.category??'uncategorized',evidence:i.evidence??[]};const key=itemKey(i);let old=this.items.get(key);if(old){const seen=new Set(old.evidence.map(e=>JSON.stringify(e)));for(const e of i.evidence){let s=JSON.stringify(e);if(!seen.has(s)){old.evidence.push(e);seen.add(s)}}if(i.category==='record-linked doctors')old.category=i.category;if(!old.label)old.label=i.label}else{old=i;this.items.set(key,i)}this.dirty.set(key,old);return old}
- async flush(){if(!this.db)return;const dirty=[...this.dirty];await tx(this.db,['items','observations','processed'],t=>{for(const [k,i] of dirty)t.objectStore('items').put(i,k);for(const [k,o] of this.observations)t.objectStore('observations').put(o,k);for(const [id,revision] of this.processed)t.objectStore('processed').put({id,revision},id)});for(const [k] of dirty)this.dirty.delete(k)}
- export(){return{format:'HCooper-Straight-learning',items:[...this.items.values()],observations:[...this.observations.values()]}}
- async import(x){for(const i of x.items??[])this.add(i);for(const o of x.observations??[])this.observations.set(o.id,o);let n=0;for(const m of x.methods??[]){const id=`IMPORTED-METHOD-${Date.now()}-${++n}`;this.observations.set(id,{id,question:m.path??m.question,imported:m})}for(const d of x.diagnostics??[]){const id=`IMPORTED-DIAGNOSTIC-${Date.now()}-${++n}`;this.observations.set(id,{id,diagnostics:d})}await this.flush()}
- async learn(archive,rows,notify,rebuild=false){let n=0;for(const r of rows){const src={run:r.run,file:r.id,question:r.q.path,url:r.url,status:r.status,date:r.finished};const o={id:r.id,...src,state:r.state,error:r.error,bytes:r.bytes,links:[],diagnostics:[]};this.observations.set(r.id,o);const add=(kind,value,field,owner='',label='',system='',category='uncategorized')=>this.add({kind,value,owner,label,system,category,evidence:[{...src,field,resource:owner}]});const link=(value,field,owner,label,hint)=>{o.links.push({value,field,owner,label,hint,source:src});add('location',value,field,owner,label,'','locations')};
-try{const missing=[];const raw=await(await archive.blob(r,'any',missing)).text();if(missing.length)o.missingChunks=missing;let parsed;try{parsed=JSON.parse(raw)}catch(e){o.parseNote='Not complete JSON: '+message(e)}if(parsed!==undefined){const stack=[{x:parsed,p:'$',owner:'',label:'',clinical:false}];while(stack.length){let {x,p,owner,label,clinical}=stack.pop();if(x===null||typeof x!=='object'){if(x!==null){const v=String(x);add('scalar',v,p,owner,label);if(typeof x==='string'){const f=p.split('.').at(-1);if(/^https?:\/\//i.test(v)||/^\/?[A-Z][A-Za-z0-9]+\/[^\s]+$/.test(v)||['reference','url','fullUrl','href','src'].includes(f))link(v,p,owner,label,f);if(/^(urn:|oid:)/i.test(v))add('identifier',v,p,owner,label);if(clinical&&/^(?:https?:\/\/[^\s]+\/)?Practitioner(?:Role)?\/[^\s]+$/.test(v))add('provider-reference',v,p,owner,label,'','record-linked doctors')}}continue}if(Array.isArray(x)){for(let i=x.length-1;i>=0;i--)stack.push({x:x[i],p:`${p}[${i}]`,owner,label,clinical});continue}{const ow=x.resourceType?x.resourceType+'/'+(x.id??''):owner;if(x.resourceType&&x.id!==undefined&&x.id!==null)add('resource',String(x.id),p,ow,label,x.resourceType,'all-candidates');if(typeof x.system==='string'&&x.value!==undefined&&x.value!==null&&typeof x.value!=='object')add('identifier',String(x.value),`${p}.value`,ow,label,x.system,'all-candidates');add('field',p.replace(/\[\d+\]/g,'[]'),p,'','','','all-candidates')}if(Array.isArray(x.link))for(const [i,l] of x.link.entries())if(l&&typeof l.url==='string'&&l.relation)link(l.url,`${p}.link[${i}].url`,owner,label,`relation:${l.relation}`);if(x.resourceType){owner=x.resourceType+'/'+(x.id??'');label=typeof x.title==='string'?x.title:typeof x.name==='string'?x.name:Array.isArray(x.name)?x.name.map(n=>n.text??[...(n.given??[]),n.family].filter(Boolean).join(' ')).join('; '):label;clinical=!['Bundle','Practitioner','PractitionerRole','Organization','Location','OperationOutcome','CapabilityStatement'].includes(x.resourceType);if(x.id!==undefined)add('resource-id',x.id,p+'.id',owner,label,'FHIR/'+x.resourceType,['Practitioner','PractitionerRole'].includes(x.resourceType)?'provider inventory':x.resourceType==='Account'?'accounts':'resource IDs');if(x.resourceType==='OperationOutcome')o.diagnostics.push({field:p,issues:x.issue??[],original:x})}if(typeof x.system==='string'&&own(x,'value'))add('identifier',x.value,p+'.value',owner,label,x.system,/account/i.test(p+' '+JSON.stringify(x.type??''))?'accounts':'identifiers');for(const [k,v] of Object.entries(x))stack.push({x:v,p:p+'.'+k,owner,label,clinical})}}
-else{for(const m of raw.matchAll(/https?:\/\/[^\s<>"']+/gi))link(m[0],`text offset ${m.index}`,'','','text URL')} }catch(e){o.learningError=message(e)}if(!o.learningError&&!o.missingChunks?.length&&!o.parseNote)this.processed.set(r.id,r.revision);notify(++n,rows.length,o.learningError??o.parseNote??r.id)}void this.flush().catch(e=>archive.log('Learning persistence failed; in-memory evidence retained',{error:message(e)}))}
- connected(rows,kind){const out=[];for(const r of rows){const o=this.observations.get(r.id);for(const originalLink of o?.links??[]){let l=originalLink,path;try{const base=r.responseURL??r.url;const fhirBase=base?.match(/^(.*?\/FHIR\/(?:R4|STU3|DSTU2))(?=\/|$)/i)?.[1];path=new URL(l.value,/^[A-Z][A-Za-z0-9]+\/[^\s]+$/.test(l.value)&&fhirBase?fhirBase+'/':base).href}catch(e){path=String(l.value);l={...l,resolutionError:message(e)}}const picture=/image|photo|picture|\.(jpg|jpeg|png|gif|webp|tiff|bmp|dcm)(?:$|[?#])/i.test(l.field+' '+l.label+' '+l.value);const next=l.hint==='relation:next'||/next/i.test(l.field);const attachment=/attach|binary|document|\.pdf/i.test(l.field+' '+l.value);out.push({path,method:'GET',operation:'unspecified',source:l.source,field:l.field,label:l.label||l.owner,input:l.value,resolutionError:l.resolutionError,priority:Number(kind==='picture'?picture:kind==='attachment'?attachment:kind==='next'?next:false)})}}return out.sort((a,b)=>(b.priority??0)-(a.priority??0))}
-}
+<section><h2>5 · Viewer</h2>
+<div class="bar"><label>Show <select id="filter"><option value="all">All</option><option value="problems">Errors / incomplete</option></select></label>
+<label>Search <input id="search" placeholder="path or status"></label>
+<button id="bPrev">◀</button><span id="pageInfo"></span><button id="bNext">▶</button>
+<label><input type="checkbox" id="follow" checked> Follow latest</label></div>
+<div id="list"></div>
+<div class="pane"><h3>APP QUESTION — sent to Cooper</h3><pre id="qTop"></pre></div>
+<div class="pane"><h3>COOPER RESPONSE — original</h3><div class="bar"><button id="bCopy">Copy full text</button><button id="bSave">Save original (verified)</button></div><pre id="aBot"></pre></div></section>
 
+<section><h2>6 · Downloads (selected run)</h2><div class="bar" id="dl"></div>
+<div class="bar"><button id="bPdfR">Review PDF (2xx, incl. partial)</button><button id="bPdfE">Errors PDF</button><label><input type="checkbox" id="autoPdf" checked> Make both PDFs automatically when a run ends</label><label>PDF max characters per response <input type="number" id="pdfCap" value="20000" min="1000" style="width:90px"></label></div>
+<label><input type="checkbox" id="stream"> Stream ZIP straight to a file when the browser allows it</label></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),now=()=>new Date().toISOString(),msg=e=>e?.message??String(e);
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const sha=async b=>hex(await crypto.subtle.digest('SHA-256',b));
+const b64u=b=>btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const setStatus=s=>$('status').textContent=s;const te=new TextEncoder();
 
-// ================= DOWNLOAD HELPERS =================
-// Reading copies and archives are generated only by explicit export actions.
+/* ============ CONNECTION: login, authorization, renewal. One fetch per call, no hidden retries. ============ */
+const conn={
+ p:{base:'https://epicproxy.et0578.epichosted.com/FHIRProxy/api/FHIR/R4',client:'29cf1ed3-66d6-41b0-a8b1-7c37567c1631',scope:'openid fhirUser patient/*.rs',authorization:'',tokenEndpoint:'',accept:''},
+ tok:null,exp:0,busy:null,
+ load(){try{Object.assign(this.p,JSON.parse(localStorage.getItem('MRD-profile')||'{}'));const t=JSON.parse(sessionStorage.getItem('MRD-token')||'null');if(t){this.tok=t.tok;this.exp=t.exp}}catch{}},
+ save(){localStorage.setItem('MRD-profile',JSON.stringify(this.p))},
+ keep(){sessionStorage.setItem('MRD-token',JSON.stringify({tok:this.tok,exp:this.exp}))},
+ redirect(){return location.origin+location.pathname},
+ url(path){return new URL(path,this.p.base.replace(/\/$/,'')+'/').href},
+ async discover(){
+  const base=this.p.base.replace(/\/$/,''),errs=[];
+  try{const r=await fetch(base+'/.well-known/smart-configuration');if(!r.ok)throw Error('HTTP '+r.status);const x=await r.json();
+   if(x.authorization_endpoint)this.p.authorization=x.authorization_endpoint;if(x.token_endpoint)this.p.tokenEndpoint=x.token_endpoint}catch(e){errs.push('smart-configuration: '+msg(e))}
+  if(!this.p.authorization||!this.p.tokenEndpoint){
+   try{const r=await fetch(base+'/metadata');if(!r.ok)throw Error('HTTP '+r.status);const x=await r.json();
+    for(const rs of x.rest??[])for(const e1 of rs.security?.extension??[])for(const e of e1.extension??[]){if(e.url==='authorize')this.p.authorization=e.valueUri;if(e.url==='token')this.p.tokenEndpoint=e.valueUri}}catch(e){errs.push('metadata: '+msg(e))}}
+  this.save();if(!this.p.authorization||!this.p.tokenEndpoint)throw Error('Discovery incomplete — '+errs.join('; '));
+  return errs},
+ async login(){
+  if(!this.p.authorization||!this.p.tokenEndpoint)throw Error('Discover or enter the endpoints first');
+  this.save();const state=b64u(crypto.getRandomValues(new Uint8Array(24))),verifier=b64u(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge=b64u(new Uint8Array(await crypto.subtle.digest('SHA-256',te.encode(verifier))));
+  sessionStorage.setItem('MRD-login',JSON.stringify({state,verifier}));
+  const u=new URL(this.p.authorization);
+  for(const [k,v] of Object.entries({response_type:'code',client_id:this.p.client,redirect_uri:this.redirect(),scope:this.p.scope,aud:this.p.base,state,code_challenge:challenge,code_challenge_method:'S256'}))u.searchParams.set(k,v);
+  location.assign(u.href)},
+ async callback(){
+  const q=new URLSearchParams(location.search);if(q.has('error'))throw Error(q.get('error')+': '+(q.get('error_description')||''));
+  if(!q.has('code'))return;const s=JSON.parse(sessionStorage.getItem('MRD-login')||'null');
+  if(!s||s.state!==q.get('state'))throw Error('Login state mismatch');
+  await this.exchange({grant_type:'authorization_code',code:q.get('code'),redirect_uri:this.redirect(),client_id:this.p.client,code_verifier:s.verifier});
+  sessionStorage.removeItem('MRD-login');history.replaceState(null,'',location.pathname)},
+ async exchange(params){
+  const r=await fetch(this.p.tokenEndpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)});
+  if(!r.ok)throw Error('Token endpoint HTTP '+r.status);
+  const t=await r.json();if(!t.access_token)throw Error('No access token returned');
+  this.tok={...this.tok,...t};this.exp=Date.now()+Number(t.expires_in||3600)*1000;this.keep()},
+ renew(){
+  if(this.busy)return this.busy;
+  if(!this.tok?.refresh_token)return Promise.reject(Error('No refresh token; log in again'));
+  this.busy=this.exchange({grant_type:'refresh_token',refresh_token:this.tok.refresh_token,client_id:this.p.client}).finally(()=>this.busy=null);return this.busy},
+ async fresh(){if(this.tok?.refresh_token&&Date.now()>this.exp-60000)await this.renew()},
+ logout(){this.tok=null;this.exp=0;sessionStorage.removeItem('MRD-token')},
+ headers(url,accept,post){const h=new Headers();
+  if(this.tok?.access_token&&new URL(url).origin===new URL(this.p.base).origin)h.set('Authorization','Bearer '+this.tok.access_token);
+  const ac=accept||this.p.accept;if(ac)h.set('Accept',ac);if(post)h.set('Content-Type','application/x-www-form-urlencoded');return h},
+ send(url,signal,r){const post=r.method==='POST';return fetch(url,{method:post?'POST':'GET',headers:this.headers(url,r.accept,post),body:post?(r.body||''):undefined,signal})},
+ state(){return this.tok?('Authorized · token '+(Date.now()<this.exp?'valid':'expired')+(this.tok.refresh_token?' · renewable':' · no refresh token')):'Not logged in'}
+};
 
-const enc=new TextEncoder();const bytes=s=>enc.encode(s);const str=b=>new TextDecoder().decode(b);const json=x=>JSON.stringify(x,null,2);
-function saveBlob(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-const saveJSON=(x,name)=>saveBlob(new Blob([json(x)],{type:'application/json'}),name);
-async function output(parts,name,type,direct=false){if(direct&&window.showSaveFilePicker){const h=await showSaveFilePicker({suggestedName:name}),w=await h.createWritable();try{for await(const b of parts)await w.write(b);await w.close()}catch(e){try{await w.abort()}catch(a){console.error(a)}throw e}}else{const a=[];for await(const b of parts)a.push(b);saveBlob(new Blob(a,{type}),name)}}
-function extension(r){const m=r.contentType?.split(';')[0].toLowerCase();return ({'application/fhir+json':'json','application/json':'json','application/pdf':'pdf','application/xml':'xml','text/xml':'xml','application/fhir+xml':'xml','text/html':'html','text/plain':'txt','text/rtf':'rtf','application/rtf':'rtf','image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/webp':'webp','image/tiff':'tiff'})[m]??'body'}
-const rawName=r=>`${r.run}/${r.operation}/${r.id}/response.${extension(r)}`;
-function manifest(rows){return{format:'HCooper-Straight-archive',exported:now(),rows:rows.map(r=>({...r,bodyPath:rawName(r)}))}}
-async function* entries(archive,rows,source='any'){const report=[];yield{path:'manifest.json',body:[bytes(json({...manifest(rows),source,runs:[...archive.runs.values()],pendingPersistence:archive.pendingWrites.size}))]};yield{path:'activity.json',body:[bytes(json(archive.events))]};for(const r of rows){const dir=`${r.run}/${r.operation}/${r.id}`,missing=[];yield{path:`${dir}/request.json`,body:[bytes(json(r))]};yield{path:rawName(r),body:archive.body(r,source,missing)};if(missing.length){const detail={id:r.id,source,expectedChunks:r.chunks,missing,notice:'Response file contains available chunks concatenated in original order, not a complete original. Individual surviving chunks are also supplied.'};report.push(detail);yield{path:`${dir}/missing-chunks.json`,body:[bytes(json(detail))]};for(let n=0;n<r.chunks;n++){const x=await archive.chunk(r,n,source);if(!x.missing)yield{path:`${dir}/available-chunks/${n}.chunk`,body:[x.bytes]}}}}yield{path:'export-report.json',body:[bytes(json({source,rows:rows.length,missingResponses:report,pendingPersistence:archive.pendingWrites.size,finished:now()}))]}}
+/* ============ INPUT PARSER: every entry is either a request or a reported issue ============ */
+/*PARSE*/
+function splitJson(t){const out=[];let i=0;while(i<t.length){while(i<t.length&&/\s/.test(t[i]))i++;if(i>=t.length)break;const s=i;if(t[i]!=='{'&&t[i]!=='[')throw Error('Unexpected text at position '+i);let d=0,q=false,e=false;for(;i<t.length;i++){const c=t[i];if(q){if(e)e=false;else if(c==='\\')e=true;else if(c==='"')q=false}else if(c==='"')q=true;else if(c==='{'||c==='[')d++;else if(c==='}'||c===']'){d--;if(d===0){i++;break}}}if(d!==0)throw Error('Unterminated JSON');out.push(JSON.parse(t.slice(s,i)))}return out}
+function parseSource(name,text){
+ const reqs=[],issues=[];
+ const issue=(field,problem,input)=>issues.push({source:name,field,problem,input:(typeof input==='string'?input:JSON.stringify(input)||'').slice(0,300)});
+ const post=(path,body,field,raw)=>{path=String(path).trim();body=String(body||'').replace(/^\?/,'').trim();
+  if(!/(^|\/)_search$/.test(path)){issue(field,'POST is allowed only for FHIR _search; not sent',raw);return 0}
+  reqs.push({path,method:'POST',body,source:name,field});return 1};
+ const add=(p,field)=>{p=String(p).trim();if(!p)return 0;const m=p.match(/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(.+)$/i);
+  if(m){const v=m[1].toUpperCase();
+   if(v==='POST'){const rest=m[2].trim(),sp=rest.search(/\s/),u=sp<0?rest:rest.slice(0,sp),extra=sp<0?'':rest.slice(sp).trim(),qi=u.indexOf('?');
+    return post(qi<0?u:u.slice(0,qi),[qi<0?'':u.slice(qi+1),extra].filter(Boolean).join('&'),field,p)}
+   if(v!=='GET'){issue(field,'Non-GET instruction not sent: '+v,p);return 0}p=m[2].trim()}
+  reqs.push({path:p,source:name,field});return 1};
+ const CONT=['steps','requests','questions','queries','instructions','plans','modules'],SKIP=['headers','parameters','input','types','resourceTypes'],KEYS=['path','url','question','request'];
+ const walk=(x,f)=>{
+  if(typeof x==='string')return add(x,f);
+  if(Array.isArray(x)){let n=0;x.forEach((v,i)=>n+=walk(v,`${f}[${i}]`));return n}
+  if(x===null||typeof x!=='object'){issue(f,'Unsupported value',String(x));return 0}
+  if(x.method&&String(x.method).toUpperCase()!=='GET'){
+   if(String(x.method).toUpperCase()==='POST'){const pr=new URLSearchParams;for(const [k,v] of Object.entries(x.parameters||{}))for(const a of Array.isArray(v)?v:[v])pr.append(k,String(a));
+    return post(x.path||x.url||(x.resourceType?x.resourceType+'/_search':''),typeof x.body==='string'?x.body:pr.toString(),f,JSON.stringify(x))}
+   issue(f,'Non-GET instruction not sent: '+x.method,x);return 0}
+  let n=0,rec=false,nested=false;const seen=new Set();
+  for(const k of KEYS)if(typeof x[k]==='string'){rec=true;const v=x[k].trim();if(!seen.has(v)){seen.add(v);n+=add(v,f+'.'+k)}}
+  const qs=o=>{const p=new URLSearchParams;for(const [k,v] of Object.entries(o||{}))for(const a of Array.isArray(v)?v:[v])p.append(k,String(a));return p.toString()};
+  if(typeof x.resourceType==='string'&&x.parameters&&typeof x.parameters==='object'){rec=true;n+=add(x.resourceType+(qs(x.parameters)?'?'+qs(x.parameters):''),f)}
+  if(x.kind==='metadata'){rec=true;n+=add('metadata',f)}
+  if(x.kind==='patient-read'&&x.patient!==undefined){rec=true;n+=add('Patient/'+encodeURIComponent(x.patient),f)}
+  if(x.kind==='baseline'){rec=true;for(const t of x.types??x.resourceTypes??[])n+=add(t+(qs(x.parameters)?'?'+qs(x.parameters):''),f)}
+  for(const [k,v] of Object.entries(x)){
+   if(CONT.includes(k)){rec=true;n+=walk(v,f+'.'+k)}
+   else if(!KEYS.includes(k)&&!SKIP.includes(k)&&v&&typeof v==='object'){nested=true;n+=walk(v,f+'.'+k)}}
+  if(!rec&&!nested&&n===0)issue(f,'Unrecognized instruction; not converted to a request. Use path/url/question/request, resourceType+parameters, or a GET path.',x);
+  return n};
+ const t=String(text).trim();if(!t)return{reqs,issues};
+ if(/^[\[{]/.test(t)){
+  try{const docs=splitJson(t);docs.forEach((d,i)=>walk(d,'$'+(docs.length>1?'#'+(i+1):'')))}
+  catch(e){issue('$','Malformed JSON — nothing from this source was converted to requests: '+msg(e),t.slice(0,200))}}
+ else t.split(/\r?\n/).forEach((line,i)=>{line=line.trim();if(!line)return;if(/^[\[{]/.test(line))issue('line '+(i+1),'JSON fragment on a text line; not sent',line);else add(line,'line '+(i+1))});
+ return{reqs,issues}}
+/*ENDPARSE*/
 
-const table=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0});const crc=(c,b)=>{for(const x of b)c=table[(c^x)&255]^(c>>>8);return c>>>0};
-function pack(values){const a=new Uint8Array(values.reduce((s,[n])=>s+n,0)),v=new DataView(a.buffer);let p=0;for(const [n,x] of values){if(n===2)v.setUint16(p,Number(x),true);else if(n===4)v.setUint32(p,Number(x),true);else v.setBigUint64(p,BigInt(x),true);p+=n}return a}
-const f16=x=>[2,x],f32=x=>[4,x],f64=x=>[8,x];
-async function* zip(source){let pos=0n;const central=[];for await(const e of source){const name=bytes(e.path),start=pos,extra=pack([f16(1),f16(16),f64(0),f64(0)]);const h=pack([f32(0x04034b50),f16(45),f16(0x808),f16(0),f16(0),f16(0),f32(0),f32(0xffffffff),f32(0xffffffff),f16(name.length),f16(extra.length)]);for(const b of [h,name,extra]){yield b;pos+=BigInt(b.length)}let size=0n,c=0xffffffff;for await(const b of e.body){const u=typeof b==='string'?bytes(b):new Uint8Array(b.buffer??b,b.byteOffset??0,b.byteLength);c=crc(c,u);size+=BigInt(u.length);pos+=BigInt(u.length);yield u}c=(c^0xffffffff)>>>0;const d=pack([f32(0x08074b50),f32(c),f64(size),f64(size)]);yield d;pos+=BigInt(d.length);central.push({name,start,size,c})}const base=pos;for(const e of central){const x=pack([f16(1),f16(24),f64(e.size),f64(e.size),f64(e.start)]),h=pack([f32(0x02014b50),f16(45),f16(45),f16(0x808),f16(0),f16(0),f16(0),f32(e.c),f32(0xffffffff),f32(0xffffffff),f16(e.name.length),f16(x.length),f16(0),f16(0),f16(0),f32(0),f32(0xffffffff)]);for(const b of [h,e.name,x]){yield b;pos+=BigInt(b.length)}}const z=pos;yield pack([f32(0x06064b50),f64(44),f16(45),f16(45),f32(0),f32(0),f64(central.length),f64(central.length),f64(pos-base),f64(base)]);yield pack([f32(0x07064b50),f32(0),f64(z),f32(1)]);yield pack([f32(0x06054b50),f16(0),f16(0),f16(65535),f16(65535),f32(0xffffffff),f32(0xffffffff),f16(0)])}
-// Whitespace formatting preserves JSON number lexemes and string tokens. Original body remains separate.
-function pretty(s){let out='',depth=0,quoted=false,escaped=false;for(const c of s){if(quoted){out+=c;if(escaped)escaped=false;else if(c==='\\')escaped=true;else if(c==='"')quoted=false;continue}if(c==='"'){quoted=true;out+=c}else if(c==='{'||c==='['){out+=c+'\n'+'  '.repeat(++depth)}else if(c==='}'||c===']'){out+='\n'+'  '.repeat(Math.max(0,--depth))+c}else if(c===',')out+=',\n'+'  '.repeat(depth);else if(c===':')out+=': ';else if(!/\s/.test(c))out+=c}return out}
-async function* combined(a,rows,source='any'){yield bytes('[\n');let first=true;for(const r of rows){if(!first)yield bytes(',\n');first=false;const missingChunks=[];const text=await(await a.blob(r,source,missingChunks)).text();let answer;try{JSON.parse(text);answer=pretty(text)}catch(e){answer=json(text)}const head={question:r.q.path,submittedURL:r.url,method:r.method??r.q.method,status:r.status??null,state:r.state,error:r.error??null,originalFile:rawName(r),requestRecord:r,missingChunks};yield bytes(json(head).slice(0,-1)+',\n  "answer": '+answer+'\n}')}if(!first)yield bytes(',\n');yield bytes(json({kind:'activity-and-input-history',unindexedMemoryBuffers:[...a.buffers.keys()].filter(id=>!rows.some(r=>r.id===id)).map(id=>({id,chunks:Object.keys(a.buffers.get(id)).length})),events:a.events,pendingPersistence:a.pendingWrites.size}));yield bytes('\n]')}
-function pdfEscape(s){return s.replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')).replace(/[\\()]/g,'\\$&')}
-async function pdf(a,rows,source='any'){const pages=[];let lines=[];function line(s,color){for(const l of String(s).split(/\r?\n/)){const chars=Array.from(l);if(!chars.length)lines.push(['',color]);for(let i=0;i<chars.length;i+=92)lines.push([chars.slice(i,i+92).join(''),color]);while(lines.length>=62)pages.push(lines.splice(0,62))}}for(const r of rows){line(`${r.q.method??'GET'} ${r.q.path}\nHTTP ${r.status??'none'} | ${r.state}\n${r.error??''}\nOriginal: ${rawName(r)}`,'0.1 0.25 0.65');const missing=[];const s=await(await a.blob(r,source,missing)).text();if(missing.length)line('Missing chunks: '+json(missing),'0.6 0.1 0.1');line(json(r),'0.1 0.25 0.65');let t=s;try{JSON.parse(s);t=pretty(s)}catch(e){}line(t,'0.6 0.1 0.1');line('','0 0 0')}line('Activity and original input history','0.1 0.25 0.65');line(json(a.events),'0 0 0');if(lines.length||!pages.length)pages.push(lines);const objects=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>'];const kids=[];for(const p of pages){const page=objects.length+1,content=page+1;kids.push(page+' 0 R');const stream='BT /F1 9 Tf 11 TL 32 760 Td\n'+p.map(([s,c])=>`${c} rg (${pdfEscape(s)}) Tj T*`).join('\n')+'\nET';objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${content} 0 R >>`,`<< /Length ${bytes(stream).length} >>\nstream\n${stream}\nendstream`)}objects[1]=`<< /Type /Pages /Count ${kids.length} /Kids [${kids.join(' ')}] >>`;let offset=9;const parts=[bytes('%PDF-1.4\n')],offsets=[0];for(const [i,o] of objects.entries()){offsets.push(offset);const b=bytes(`${i+1} 0 obj\n${o}\nendobj\n`);parts.push(b);offset+=b.length}parts.push(bytes(`xref\n0 ${offsets.length}\n0000000000 65535 f \n${offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${offset}\n%%EOF\n`));return new Blob(parts,{type:'application/pdf'})}
-// Import central-directory ZIP entries (stored and deflated; ZIP64 offsets).
-async function* unzip(file){const tail=new Uint8Array(await file.slice(Math.max(0,file.size-65557)).arrayBuffer()),tv=new DataView(tail.buffer);let p=tail.length-22;while(p>=0&&tv.getUint32(p,true)!==0x06054b50)p--;if(p<0)throw Error('ZIP end directory not found');let n=tv.getUint16(p+10,true),off=tv.getUint32(p+16,true);if(n===65535||off===0xffffffff){const e=file.size-tail.length+p,loc=new DataView(await file.slice(e-20,e).arrayBuffer()),z=Number(loc.getBigUint64(8,true)),v=new DataView(await file.slice(z,z+56).arrayBuffer());n=Number(v.getBigUint64(32,true));off=Number(v.getBigUint64(48,true))}for(let i=0;i<n;i++){const h=new DataView(await file.slice(off,off+46).arrayBuffer());if(h.getUint32(0,true)!==0x02014b50)throw Error('Invalid central directory');const nl=h.getUint16(28,true),xl=h.getUint16(30,true),cl=h.getUint16(32,true),method=h.getUint16(10,true),flags=h.getUint16(8,true);let size=h.getUint32(20,true),raw=h.getUint32(24,true),local=h.getUint32(42,true);const data=new Uint8Array(await file.slice(off+46,off+46+nl+xl).arrayBuffer()),name=str(data.slice(0,nl));if(size===0xffffffff||raw===0xffffffff||local===0xffffffff){const v=new DataView(data.buffer);let k=nl;while(k+4<=data.length){const t=v.getUint16(k,true),l=v.getUint16(k+2,true);if(t===1){let j=k+4;if(raw===0xffffffff){raw=Number(v.getBigUint64(j,true));j+=8}if(size===0xffffffff){size=Number(v.getBigUint64(j,true));j+=8}if(local===0xffffffff)local=Number(v.getBigUint64(j,true));break}k+=4+l}}off+=46+nl+xl+cl;if(name.endsWith('/'))continue;try{if(flags&1)throw Error('Encrypted ZIP member');const l=new DataView(await file.slice(local,local+30).arrayBuffer()),start=local+30+l.getUint16(26,true)+l.getUint16(28,true),body=file.slice(start,start+size);let blob;if(method===0)blob=body;else if(method===8)blob=await new Response(body.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();else throw Error('Unsupported ZIP compression '+method);yield{name,blob}}catch(e){yield{name,error:message(e)}}}}
+/* ============ STORAGE ============ */
+const Store={
+ db:null,
+ async open(){this.db=await new Promise((ok,no)=>{const r=indexedDB.open('MedicalRecordDownloader2',1);
+  r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('runs',{keyPath:'id'});d.createObjectStore('requests',{keyPath:'key'}).createIndex('run','run');d.createObjectStore('attempts',{keyPath:'key'}).createIndex('run','run');d.createObjectStore('bodies')};
+  r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);r.onblocked=()=>no(Error('Database blocked by another tab'))})},
+ tx(stores,fn){return new Promise((ok,no)=>{const t=this.db.transaction(stores,'readwrite');t.oncomplete=()=>ok();t.onerror=t.onabort=()=>no(t.error||Error('Transaction aborted'));fn(t)})},
+ req(r){return new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})},
+ putRun(x){return this.tx(['runs'],t=>t.objectStore('runs').put(x))},
+ putReqs(a){return this.tx(['requests'],t=>{for(const r of a)t.objectStore('requests').put(r)})},
+ putAtt(a){return this.tx(['attempts'],t=>t.objectStore('attempts').put(a))},
+ putAtts(l){return this.tx(['attempts'],t=>{for(const a of l)t.objectStore('attempts').put(a)})},
+ saveAttempt(a,buf){return this.tx(['attempts','bodies'],t=>{t.objectStore('bodies').put(buf,a.key);t.objectStore('attempts').put(a)})},
+ getBody(k){return this.req(this.db.transaction('bodies').objectStore('bodies').get(k))},
+ runs(){return this.req(this.db.transaction('runs').objectStore('runs').getAll())},
+ reqs(run){return this.req(this.db.transaction('requests').objectStore('requests').index('run').getAll(run))},
+ atts(run){return this.req(this.db.transaction('attempts').objectStore('attempts').index('run').getAll(run))},
+ delRun(id,reqs,atts){return this.tx(['runs','requests','attempts','bodies'],t=>{t.objectStore('runs').delete(id);for(const r of reqs)t.objectStore('requests').delete(r.key);for(const a of atts){t.objectStore('attempts').delete(a.key);t.objectStore('bodies').delete(a.key)}})}
+};
 
+/* ============ REQUEST ENGINE: every network attempt is its own record ============ */
+const S={run:null,runs:new Map,reqs:[],atts:[],byReq:new Map,sel:null,active:false,paused:false,stopped:false,ctl:new Set,dirty:true,rescue:new Map,live:new Map,sources:[],dir:null,page:0,cfg:{wait:0,idle:0}};
+const EXT={'application/fhir+json':'json','application/json':'json','application/pdf':'pdf','application/xml':'xml','text/xml':'xml','application/fhir+xml':'xml','text/html':'html','text/plain':'txt','text/rtf':'rtf','image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/tiff':'tiff','image/webp':'webp'};
+const ext=a=>EXT[(a.contentType||'').split(';')[0].trim().toLowerCase()]||'bin';
+const fileName=a=>String(a.n).padStart(6,'0')+'_a'+a.no+'_'+(a.method==='POST'?'POST_':'')+a.path.replace(/[^A-Za-z0-9._-]+/g,'_').slice(0,80)+'.'+ext(a);
+const folderOf=a=>a.bodyComplete?'Original_Responses/':'Incomplete_Responses/';
+const lastOf=r=>(S.byReq.get(r.key)||[]).at(-1);
+const reason=(ctl,e)=>ctl.signal.aborted?String(ctl.signal.reason):msg(e);
+async function dirFor(run,mode){const d=run.dir;if(!d)throw Error('Disk folder not available');
+ if(await d.queryPermission({mode})!=='granted'&&await d.requestPermission({mode})!=='granted')throw Error('Folder permission denied');return d}
+async function diskDir(run,create){const d=await dirFor(run,create?'readwrite':'read');return (await d.getDirectoryHandle(run.id,{create})).getDirectoryHandle('Received',{create})}
+async function getBytes(a){
+ if(a.storage==='disk'){const d=await diskDir(S.runs.get(a.run),false);return new Uint8Array(await (await (await d.getFileHandle(a.file)).getFile()).arrayBuffer())}
+ const b=await Store.getBody(a.key);if(!b)throw Error('Stored bytes missing');return new Uint8Array(b)}
+async function saveVerify(a,bytes){
+ delete a.storageError;
+ try{await Store.saveAttempt(a,bytes.buffer);const back=await Store.getBody(a.key);
+  if(!back||back.byteLength!==bytes.length||await sha(back)!==a.sha256)throw Error('Stored bytes do not match received bytes');
+  a.verified=true;a.verifiedAt=now();delete a.missing;S.rescue.delete(a.key)}
+ catch(e){a.verified=false;a.storageError=msg(e);S.rescue.set(a.key,bytes)}}
+async function doAttempt(req){
+ const run=S.run,arr=S.byReq.get(req.key)||[];S.byReq.set(req.key,arr);
+ const a={key:req.key+'|a'+(arr.length+1),run:run.id,reqKey:req.key,n:req.n,no:arr.length+1,path:req.path,state:'sending',created:now(),storage:run.mode,method:req.method||'GET',body:req.body,accept:req.accept};
+ arr.push(a);S.atts.push(a);const ctl=new AbortController();S.ctl.add(ctl);let wt,it;
+ try{
+  a.url=conn.url(req.path);await conn.fresh();a.sentAt=now();await Store.putAtt(a);S.dirty=true;
+  if(S.cfg.wait>0)wt=setTimeout(()=>ctl.abort('No response within '+S.cfg.wait+'s'),S.cfg.wait*1000);
+  let res;try{res=await conn.send(a.url,ctl.signal,req)}catch(e){a.state='network-failure';a.error=S.stopped?'Stopped by user':reason(ctl,e);return a}
+  clearTimeout(wt);
+  a.status=res.status;a.statusText=res.statusText;a.responseURL=res.url;a.headers=[...res.headers];a.contentType=res.headers.get('content-type')||'';a.state='receiving';a.file=fileName(a);S.dirty=true;
+  let w=null;const disk=run.mode==='disk';
+  if(disk){try{w=await (await (await diskDir(run,true)).getFileHandle(a.file,{create:true})).createWritable()}catch(e){a.storageError='Cannot open file: '+msg(e)}}
+  const parts=[],dec=new TextDecoder();let len=0,tail='';a.bodyComplete=true;
+  try{const rd=res.body?.getReader();
+   if(rd)for(;;){if(S.cfg.idle>0){clearTimeout(it);it=setTimeout(()=>ctl.abort('No data for '+S.cfg.idle+'s'),S.cfg.idle*1000)}
+    const {done,value}=await rd.read();if(done)break;len+=value.length;
+    if(disk){if(w&&!a.storageError){try{await w.write(value)}catch(e){a.storageError='File write failed: '+msg(e)}}}else parts.push(value);
+    tail=(tail+dec.decode(value,{stream:true})).slice(-6000);S.live.set(a.key,tail);S.dirty=true}}
+  catch(e){a.bodyComplete=false;a.error=(S.stopped?'Stopped by user: ':'Transfer interrupted: ')+reason(ctl,e)}
+  clearTimeout(it);S.live.delete(a.key);
+  if(w){try{await w.close()}catch(e){a.storageError=(a.storageError?a.storageError+'; ':'')+'File close failed: '+msg(e)}}
+  const cl=res.headers.get('content-length');
+  if(a.bodyComplete&&cl!==null&&!res.headers.get('content-encoding')&&Number(cl)!==len){a.bodyComplete=false;a.error=`Expected ${cl} bytes, received ${len}`}
+  a.received=len;
+  if(disk){
+   if(!a.storageError)try{const f=await (await (await diskDir(run,false)).getFileHandle(a.file)).getFile();
+    if(f.size!==len)throw Error(`File size ${f.size} differs from received ${len}`);
+    a.sha256=len<=3e8?await sha(await f.arrayBuffer()):null;a.verified=true;a.verifiedAt=now()}catch(e){a.storageError=msg(e)}
+   if(a.storageError)a.verified=false}
+  else{const bytes=new Uint8Array(len);let o=0;for(const p of parts){bytes.set(p,o);o+=p.length}parts.length=0;a.sha256=await sha(bytes);await saveVerify(a,bytes)}
+  a.state=a.storageError?'storage-failure':a.bodyComplete?'saved':'incomplete';
+ }catch(e){a.state='engine-error';a.error=msg(e)}
+ finally{clearTimeout(wt);clearTimeout(it);S.ctl.delete(ctl);S.live.delete(a.key);a.finished=now();
+  try{await Store.putAtt(a)}catch(e){a.storageError=(a.storageError?a.storageError+'; ':'')+'record: '+msg(e)}
+  S.dirty=true;if($('follow').checked)S.sel={a,req}}
+ return a}
+async function one(req){
+ let renewed=false;
+ for(;;){const a=await doAttempt(req);
+  if(a.status===401&&!renewed&&!S.stopped&&conn.tok?.refresh_token){renewed=true;
+   try{await conn.renew();a.note='HTTP 401 received and stored; authorization renewed; request repeated as a new attempt'}catch(e){a.note='HTTP 401 received; renewal failed: '+msg(e);await Store.putAtt(a).catch(()=>{});return}
+   await Store.putAtt(a).catch(()=>{});continue}
+  return}}
+async function process(list){
+ if(S.active)return;S.active=true;S.paused=S.stopped=false;S.cfg={wait:Math.max(0,+$('wait').value||0),idle:Math.max(0,+$('idle').value||0)};
+ let i=0;const w=Math.max(1,Math.min(10,+$('workers').value||1));
+ const worker=async()=>{while(!S.paused&&!S.stopped&&i<list.length){try{await one(list[i++])}catch(e){setStatus('Request error: '+msg(e))}}};
+ try{await Promise.all(Array.from({length:w},worker))}finally{S.active=false;S.dirty=true;setStatus(S.stopped?'Stopped':S.paused?'Paused':'Run finished');
+  if(!S.paused&&$('autoPdf').checked&&!(S.run?.kind==='next'&&$('autoNext').checked))makeReports().catch(e=>setStatus('PDF error: '+msg(e)))}}
+const pending=()=>S.reqs.filter(r=>{const l=lastOf(r);return !l||l.state==='interrupted'});
+const failed=()=>S.reqs.filter(r=>['network-failure','incomplete','storage-failure','engine-error'].includes(lastOf(r)?.state));
+function fillPt(text){const id=$('ptId').value.trim(),re=/\$?\{(patient|pt|pt_id|patient_id)\}/gi;
+ if(!re.test(text))return text;if(!id)throw Error('A request uses {patient} but the Patient ID box is empty');return text.replace(/\$?\{(patient|pt|pt_id|patient_id)\}/gi,encodeURIComponent(id))}
+async function sources(){const s=[...S.sources];if($('input').value.trim())s.unshift({name:'Typed input',text:$('input').value});
+ const reqs=[],issues=[];for(const x of s){const p=parseSource(x.name,fillPt(x.text));reqs.push(...p.reqs);issues.push(...p.issues)}return{reqs,issues,count:s.length}}
+function showIssues(p){$('issues').textContent=`${p.count} source(s) · ${p.reqs.length} request(s) prepared · ${p.issues.length} issue(s)\n`+p.issues.map(i=>`[${i.source} ${i.field}] ${i.problem}\n    ${i.input}`).join('\n')}
+async function createRun(reqsIn,opt={}){
+ if(S.active)throw Error('A run is already active');
+ const mode=opt.mode||$('storage').value,dir=opt.dir||(mode==='disk'?S.dir:undefined);
+ if(mode==='disk'){if(!dir)throw Error('Choose a disk folder first');await dirFor({dir},'readwrite')}
+ const d=new Date(),z=n=>String(n).padStart(2,'0');let id=`Run_${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`,base=id,k=1;
+ while(S.runs.has(id))id=base+'_'+(++k);
+ const reqs=reqsIn.map((r,i)=>({key:id+'|'+String(i+1).padStart(6,'0'),run:id,n:i+1,method:'GET',...r}));
+ const run={id,created:now(),prepared:reqs.length,mode,dir,issues:opt.issues||[],kind:opt.kind||'main',parent:opt.parent};
+ await Store.putRun(run);await Store.putReqs(reqs);S.runs.set(id,run);S.run=run;S.reqs=reqs;S.atts=[];S.byReq=new Map;S.sel=null;S.inv=null;await refreshRuns();setStatus('Running');
+ const pr=process(reqs);if(opt.wait)await pr}
+async function startRun(){
+ const p=await sources();showIssues(p);if(!p.reqs.length)throw Error('No valid requests prepared — see Input report');
+ return createRun(p.reqs,{issues:p.issues})}
 
-// ================= INTERFACE AND OPERATIONS =================
+/* ============ EXPORT: verifies every file again; never invents bytes ============ */
+/*ZIP*/
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xffffffff;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xffffffff)>>>0};
+async function writeZip(list,sink,ctx){
+ const cen=[];let pos=0;const w=async b=>{await sink.write(b);pos+=b.byteLength};
+ for(const e of list){
+  let data=e.text!==undefined?te.encode(typeof e.text==='function'?e.text():e.text):e.bytes||await ctx.load(e);if(!data)continue;
+  const name=te.encode(e.name),crc=crc32(data),h=new DataView(new ArrayBuffer(30));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);
+  h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,name.length,true);
+  cen.push({name,crc,size:data.length,off:pos});await w(new Uint8Array(h.buffer));await w(name);await w(data)}
+ const start=pos;
+ for(const c of cen){const h=new DataView(new ArrayBuffer(46));
+  h.setUint32(0,0x02014b50,true);h.setUint16(4,20,true);h.setUint16(6,20,true);h.setUint16(8,0x0800,true);h.setUint16(14,0x21,true);
+  h.setUint32(16,c.crc,true);h.setUint32(20,c.size,true);h.setUint32(24,c.size,true);h.setUint16(28,c.name.length,true);h.setUint32(42,c.off,true);
+  await w(new Uint8Array(h.buffer));await w(c.name)}
+ const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,cen.length,true);e.setUint16(10,cen.length,true);e.setUint32(12,pos-start,true);e.setUint32(16,start,true);
+ await w(new Uint8Array(e.buffer))}
+/*ENDZIP*/
+function saveBlob(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+function counts(reqs,atts){
+ const c={'Prepared requests':reqs.length,'Not attempted':0,'Network attempts sent':0,'In progress':0,'HTTP responses received':0,'Body complete (any status)':0,'Empty bodies':0,'Saved & verified':0,'Network failures':0,'Interrupted':0,'Incomplete transfers':0,'Storage failures':0,'Engine errors':0},codes={};
+ for(const r of reqs)if(!(S.byReq.get(r.key)||[]).length)c['Not attempted']++;
+ for(const a of atts){
+  if(a.sentAt)c['Network attempts sent']++;
+  if(a.state==='sending'||a.state==='receiving')c['In progress']++;
+  if(a.status!==undefined){c['HTTP responses received']++;codes[a.status]=(codes[a.status]||0)+1}
+  if(a.bodyComplete)c['Body complete (any status)']++;
+  if(a.bodyComplete&&a.received===0)c['Empty bodies']++;
+  if(a.verified&&!a.missing)c['Saved & verified']++;
+  if(a.state==='network-failure')c['Network failures']++;
+  if(a.state==='interrupted')c['Interrupted']++;
+  if(a.state==='incomplete'||(a.status!==undefined&&a.bodyComplete===false))c['Incomplete transfers']++;
+  if(a.storageError||a.missing)c['Storage failures']++;
+  if(a.state==='engine-error')c['Engine errors']++}
+ return{c,codes}}
+const KNOWN={200:'OK',204:'No content',206:'Partial content',301:'Moved',302:'Redirect',304:'Not modified',400:'Bad request',401:'Unauthorized',403:'Forbidden',404:'Not found',405:'Method not allowed',406:'Not acceptable',408:'Request timeout',410:'Gone',415:'Unsupported media',422:'Unprocessable',429:'Too many requests',500:'Server error',501:'Not implemented',502:'Bad gateway',503:'Unavailable',504:'Gateway timeout'};
+function statusTable(codes){const all={};for(const k of Object.keys(KNOWN))all[k]=codes[k]||0;for(const [k,v] of Object.entries(codes))all[k]=v;
+ const cls={};for(const [k,v] of Object.entries(codes)){const g=k[0]+'xx';cls[g]=(cls[g]||0)+v}
+ return{all,cls}}
+const isProblem=a=>a.state==='network-failure'||a.state==='interrupted'||a.state==='engine-error'||a.status>=400||a.bodyComplete===false||a.storageError||a.missing;
+const jl=a=>a.map(x=>JSON.stringify(x)).join('\n')+(a.length?'\n':'');
+const attLine=a=>({n:a.n,attempt:a.no,method:a.method||'GET',body:a.body??null,url:a.url??null,state:a.state,sentAt:a.sentAt??null,finished:a.finished??null,status:a.status??null,statusText:a.statusText??null,contentType:a.contentType??null,headers:a.headers??null,receivedBytes:a.received??null,bodyComplete:a.bodyComplete??null,verified:a.verified??null,sha256:a.sha256??null,note:a.note??null,error:a.error??null,storageError:a.storageError??null,file:a.file?(a.bodyComplete?'Original_Responses/':'Incomplete_Responses/')+a.file:null});
+function buildList(kind){
+ const atts=S.atts.filter(a=>a.file),pick=kind==='new'?atts.filter(a=>!a.exportedAt):atts,bad=S.atts.filter(isProblem);
+ const files=l=>l.map(a=>({name:folderOf(a)+a.file,att:a}));
+ const {c,codes}=counts(S.reqs,S.atts);
+ const T={req:{name:'Requests.jsonl',text:jl(S.reqs.map(r=>({n:r.n,method:r.method||'GET',path:r.path,body:r.body??null,accept:r.accept??null,source:r.source,field:r.field})))},
+  res:{name:'Results.jsonl',text:jl((kind==='new'?S.atts.filter(a=>!a.exportedAt&&a.sentAt):S.atts.filter(a=>a.sentAt)).map(attLine))},
+  err:{name:'Errors.jsonl',text:jl(bad.map(attLine))},
+  iss:{name:'Input_Issues.json',text:JSON.stringify(S.run.issues||[],null,2)},
+  sum:{name:'Run_Summary.json',text:JSON.stringify({run:S.run.id,created:S.run.created,exported:now(),storage:S.run.mode,counters:c,httpStatus:statusTable(codes).all,httpClasses:statusTable(codes).cls},null,2)}};
+ const unsaved=[...S.rescue].map(([k,b])=>{const a=S.atts.find(x=>x.key===k);return a&&a.run===S.run.id?{name:'Unsaved_Received/'+a.file,bytes:b,att:a,unsaved:true}:null}).filter(Boolean);
+ if(kind==='originals')return[...files(pick),...unsaved];
+ if(kind==='questions')return[T.req];
+ if(kind==='qa')return[T.req,T.res,...files(pick),...unsaved];
+ if(kind==='errors')return[T.err,...files(bad.filter(a=>a.file)),...unsaved];
+ if(kind==='new')return[T.req,T.res,...files(pick),...unsaved];
+ return[...files(pick),...unsaved,T.req,T.res,T.err,T.iss,T.sum]}
+async function download(kind,label){
+ if(!S.run)throw Error('No run selected');if(S.active)throw Error('Pause or stop the run first');
+ const list=buildList(kind);if(!list.length)throw Error('Nothing to download');
+ if(list.length===1&&list[0].text!==undefined){saveBlob(new Blob([list[0].text],{type:'application/json'}),S.run.id+'_'+list[0].name);return}
+ const canStream=$('stream').checked&&window.showSaveFilePicker,limit=canStream?3.5e9:1e9,groups=[];let cur=[],size=0;
+ for(const e of list){const sz=e.att?(e.att.received||0):(typeof e.text==='string'?e.text.length:0);if(cur.length&&(size+sz>limit||cur.length>=60000)){groups.push(cur);cur=[];size=0}cur.push(e);size+=sz}groups.push(cur);
+ const exportedNow=[];
+ for(const [gi,g] of groups.entries()){
+  const rep={part:gi+1,of:groups.length,run:S.run.id,exported:now(),filesIncluded:0,verifiedOnExport:0,problems:[],unsavedIncluded:[]};
+  const ctx={async load(e){const a=e.att;let b;
+    try{b=await getBytes(a)}catch(err){rep.problems.push({file:e.name,problem:'Stored bytes unavailable: '+msg(err)});a.verified=false;a.missing=true;Store.putAtt(a).catch(()=>{});return null}
+    if(b.length!==a.received||(a.sha256&&await sha(b)!==a.sha256)){rep.problems.push({file:e.name,problem:'Stored bytes differ from the bytes received (size or SHA-256 mismatch); file not exported as an original'});a.verified=false;a.missing=true;Store.putAtt(a).catch(()=>{});return null}
+    rep.verifiedOnExport++;rep.filesIncluded++;exportedNow.push(a);return b}};
+  for(const e of g)if(e.unsaved){e.bytes=e.bytes;rep.unsavedIncluded.push({file:e.name,bytes:e.bytes.length,warning:'Received but NOT stored; not verified'})}
+  const full=[...g,{name:'Export_Report.json',text:()=>JSON.stringify(rep,null,2)}];
+  const name=`${S.run.id}_${label}${groups.length>1?'_part'+(gi+1):''}.zip`;
+  setStatus(`Building ${name}…`);
+  if(canStream){try{const h=await showSaveFilePicker({suggestedName:name,types:[{accept:{'application/zip':['.zip']}}]}),wr=await h.createWritable();try{await writeZip(full,{write:b=>wr.write(b)},ctx);await wr.close()}catch(err){try{await wr.abort()}catch{}throw err}}catch(err){if(err?.name==='AbortError')throw Error('Save cancelled');throw err}}
+  else{const parts=[];await writeZip(full,{write:b=>{parts.push(b)}},ctx);saveBlob(new Blob(parts,{type:'application/zip'}),name)}
+  if(rep.problems.length)setStatus(`ZIP ready, but ${rep.problems.length} stored file(s) failed verification and were NOT exported — see Export_Report.json`)}
+ const stamp=now();const touched=[...new Set(exportedNow)];for(const a of touched)a.exportedAt=stamp;await Store.putAtts(touched).catch(()=>{});
+ if(!S.paused)setStatus('ZIP ready')}
+async function verifyAll(){
+ if(S.active)throw Error('Pause or stop the run first');let ok=0,bad=0,i=0;const ch=[];
+ for(const a of S.atts.filter(a=>a.file&&a.sha256!==undefined)){setStatus(`Verifying ${++i}…`);
+  try{const b=await getBytes(a);if(b.length!==a.received||(a.sha256&&await sha(b)!==a.sha256))throw Error('Size or SHA-256 mismatch');if(a.missing||!a.verified){a.verified=true;delete a.missing;ch.push(a)}ok++}
+  catch(e){a.verified=false;a.missing=true;a.storageError=msg(e);ch.push(a);bad++}}
+ await Store.putAtts(ch);setStatus(`Storage check: ${ok} verified, ${bad} missing or damaged`)}
+async function retryRescue(){let ok=0,bad=0;for(const [k,b] of [...S.rescue]){const a=S.atts.find(x=>x.key===k);if(!a||a.storage==='disk')continue;await saveVerify(a,b);if(a.verified){a.state=a.bodyComplete?'saved':'incomplete';ok++}else bad++;await Store.putAtt(a).catch(()=>{})}setStatus(`Unsaved bytes: ${ok} saved and verified, ${bad} still failing`)}
 
+/*PDF*/
+function pdfEsc(s){let o='';for(const ch of String(s)){let c=ch.codePointAt(0);if(c===9){o+='    ';continue}if(c<32||c===127)continue;if(c>255)c=63;o+=String.fromCharCode(c)}return o.replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)')}
+function PdfDoc(title){
+ const W=612,H=792,M=40,pages=[],FN=['Helvetica-Bold','Courier','Helvetica','Courier-Bold'];let cur,y;
+ const np=()=>{cur=[];pages.push(cur);y=H-M};np();
+ const cw=(f,s)=>s*(f===1||f===3?0.6:0.57);
+ return{
+  need(h){if(y-h<M+14)np()},
+  line(t,f,s){this.need(s*1.25);y-=s*1.25;cur.push(`BT /F${f+1} ${s} Tf ${M} ${y.toFixed(1)} Td (${pdfEsc(t)}) Tj ET`)},
+  wrap(t,f,s,ind=''){const max=Math.max(10,Math.floor((W-2*M)/cw(f,s))-ind.length);
+   for(const raw of String(t).replace(/\r/g,'').split('\n')){let r=raw.replace(/\t/g,'    ');if(!r){this.line('',f,s);continue}while(r.length>max){this.line(ind+r.slice(0,max),f,s);r=r.slice(max)}this.line(ind+r,f,s)}},
+  gap(n){y-=n},
+  rule(){this.need(10);y-=5;cur.push(`0.6 w ${M} ${y.toFixed(1)} m ${W-M} ${y.toFixed(1)} l S`);y-=4},
+  finish(){const n=pages.length;pages.forEach((p,i)=>p.push(`BT /F3 8 Tf ${M} 20 Td (${pdfEsc(title+'  -  page '+(i+1)+' of '+n)}) Tj ET`));
+   const objs=[],add=s=>{objs.push(s);return objs.length};
+   add('<< /Type /Catalog /Pages 2 0 R >>');add('');for(const f of FN)add(`<< /Type /Font /Subtype /Type1 /BaseFont /${f} /Encoding /WinAnsiEncoding >>`);
+   const kids=[];for(const p of pages){const c=p.join('\n'),ci=add(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`),pi=add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents ${ci} 0 R >>`);kids.push(pi+' 0 R')}
+   objs[1]=`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${n} >>`;
+   let out='%PDF-1.4\n';const offs=[];objs.forEach((o,i)=>{offs.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});
+   const x=out.length;out+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+offs.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objs.length+1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+   const u=new Uint8Array(out.length);for(let i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255;return u}}}
+/*ENDPDF*/
+const HINTS={400:'Cooper rejected the request format or parameters. Check the parameter names and values, and that a patient is specified.',401:'Login expired or missing. Log in again or press Renew, then use Retry failed.',403:'This login or scope is not allowed to read this item or use this search style. Cooper may allow it as a POST _search; otherwise it is blocked by portal policy.',404:'Cooper has no such record or path. Check the resource type and id.',405:'This method or search is not allowed on this path. Try the same search as POST ..._search.',406:'Cooper cannot return the requested format. Clear the Accept field or use a format it lists.',408:'Request timed out. Retry failed requests.',410:'Cooper says the record is gone (deleted or no longer available).',415:'Cooper does not accept the content type that was sent.',422:'Cooper understood the request but cannot process it. Check the values.',429:'Too many requests. Lower Parallel to 1 and retry failed requests later.',500:'Cooper server error. Retry failed requests later.',502:'Gateway error. Retry later.',503:'Cooper unavailable. Retry later.',504:'Gateway timeout. Retry later.'};
+async function attBytes(a){return S.rescue.get(a.key)||await getBytes(a)}
+function cooperMessages(a,b){
+ if(!b||!b.length)return['(no message body returned)'];
+ const text=new TextDecoder().decode(b.subarray(0,300000)),out=[];let o=null;
+ try{o=JSON.parse(text)}catch{}
+ if(o&&o.resourceType==='OperationOutcome'){for(const i of o.issue||[]){const d=i.details?.text||i.details?.coding?.map(c=>c.display||c.code).filter(Boolean).join('; ')||'';
+   out.push(`${i.severity||'?'} / ${i.code||'?'}${d?': '+d:''}`);if(i.diagnostics)out.push('   diagnostics: '+i.diagnostics);const w=[...(i.expression||[]),...(i.location||[])];if(w.length)out.push('   where: '+w.join(', '))}
+  if(!out.length)out.push('OperationOutcome with no issues listed')}
+ else if(o&&typeof o==='object'){for(const k of ['error','error_description','message','detail','title','status'])if(o[k]!==undefined)out.push(`${k}: ${typeof o[k]==='string'?o[k]:JSON.stringify(o[k])}`);if(!out.length)out.push(text.slice(0,1500))}
+ else out.push(text.replace(/<(script|style)[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,1500)||'(empty)');
+ return out}
+function pdfQuestion(doc,a){
+ doc.need(120);doc.rule();doc.line(`#${a.n} - attempt ${a.no} - ${a.sentAt||a.created||''}`,2,8);
+ doc.line('APP QUESTION (sent to Cooper)',0,12);doc.wrap(`${a.method||'GET'} ${a.path}`,3,10);if(a.body)doc.wrap('Body: '+a.body,3,9);if(a.url)doc.wrap(a.url,1,8);doc.gap(5)}
+async function pdfResponse(doc,a,cap){
+ doc.need(60);doc.line('COOPER RESPONSE',0,12);
+ doc.wrap(`HTTP ${a.status} ${a.statusText||''} - ${a.bodyComplete?'complete':'PARTIAL / INCOMPLETE'} - ${a.received??0} bytes - ${a.contentType||'no content-type'}`+(a.error?` - ${a.error}`:''),a.bodyComplete?2:0,9);doc.gap(2);
+ if(!a.received){doc.line('[empty body]',1,9);return}
+ let b;try{b=await attBytes(a)}catch(e){doc.wrap('[stored bytes unavailable: '+msg(e)+']',0,9);return}
+ if(a.contentType&&!TEXTY.test(a.contentType)){doc.wrap(`[binary content, ${b.length} bytes - see the original file]`,1,9);return}
+ let t=new TextDecoder().decode(b.subarray(0,Math.min(b.length,cap*3))),cut=b.length>cap*3,fmt=false;
+ if(a.bodyComplete&&/json/i.test(a.contentType||'')&&b.length<=2e6){try{t=JSON.stringify(JSON.parse(t),null,2);fmt=true}catch{}}
+ if(t.length>cap){t=t.slice(0,cap);cut=true}
+ if(fmt)doc.line('(JSON indented for reading; original bytes are unchanged)',2,7);
+ doc.wrap(t,1,8);if(cut)doc.wrap(`[... shown first ${cap} characters only; the complete response is in the original file]`,0,8)}
+async function buildReports(kind){
+ if(!S.run)throw Error('No run selected');
+ const review=kind==='review',cap=Math.max(1000,+$('pdfCap').value||20000);
+ const list=S.atts.filter(a=>review?(a.status>=200&&a.status<300&&a.file):isProblem(a));
+ if(!list.length)return[];
+ const groups={};
+ if(!review)for(const a of list){let m;
+  if(a.status!==undefined&&a.file){try{m=cooperMessages(a,await attBytes(a))[0]}catch{m='(response unavailable)'}}else m=a.error||a.storageError||a.state;
+  const k=`${a.status!==undefined?'HTTP '+a.status:'LOCAL '+a.state} - ${String(m).slice(0,140)}`;groups[k]=(groups[k]||0)+1}
+ const out=[],PER=300,title=`${S.run.id} - ${review?'Cooper successful responses':'Cooper errors and problems'}`;
+ for(let p=0;p<list.length;p+=PER){
+  const doc=PdfDoc(title),part=list.slice(p,p+PER);
+  doc.line(review?'COOPER SUCCESSFUL RESPONSES (HTTP 2xx, including partial)':'COOPER ERRORS AND PROBLEMS',0,15);
+  doc.wrap(`${S.run.id} - made ${now()} - records ${p+1}-${p+part.length} of ${list.length}`,2,9);
+  doc.wrap('Reading copy only. The original bytes are unchanged in the stored responses and ZIP downloads.',2,9);
+  if(!review){doc.gap(4);doc.line('SUMMARY (count - what happened)',0,11);for(const [k,v] of Object.entries(groups).sort((a,b)=>b[1]-a[1]).slice(0,60))doc.wrap(`x${v}  ${k}`,1,8)}
+  for(const [i,a] of part.entries()){
+   setStatus(`PDF ${review?'review':'errors'}: ${p+i+1}/${list.length}`);pdfQuestion(doc,a);
+   if(review)await pdfResponse(doc,a,cap);
+   else{
+    doc.line(`RESULT: ${a.status!==undefined?'HTTP '+a.status+' '+(a.statusText||''):'no HTTP response'} - ${a.state}`,0,11);
+    if(a.status!==undefined){doc.line('COOPER SAYS',0,11);let b=null;try{b=a.file?await attBytes(a):null}catch{}
+     for(const m of cooperMessages(a,b).slice(0,25))doc.wrap(m,3,9);
+     const hd=(a.headers||[]).filter(([k])=>/^(www-authenticate|retry-after)$/i.test(k));for(const [k,v] of hd)doc.wrap(`${k}: ${v}`,1,8)}
+    const loc=[a.error&&'Error: '+a.error,a.storageError&&'Storage error: '+a.storageError,a.note&&'Note: '+a.note].filter(Boolean);
+    if(loc.length){doc.line('APP / LOCAL PROBLEM',0,11);for(const l of loc)doc.wrap(l,2,9)}
+    const hint=HINTS[a.status];if(hint){doc.line('SUGGESTED CORRECTION (app hint, not from Cooper)',0,9);doc.wrap(hint,2,9)}}}
+  out.push({name:`${S.run.id}_${review?'Cooper_Successful_Responses':'Cooper_Errors_Report'}${list.length>PER?'_part'+(p/PER+1):''}.pdf`,bytes:doc.finish()})}
+ return out}
+async function makeReports(kinds=['review','errors']){
+ if(S.active)throw Error('Pause or stop the run first');let n=0;
+ for(const k of kinds)for(const f of await buildReports(k)){saveBlob(new Blob([f.bytes],{type:'application/pdf'}),f.name);n++}
+ setStatus(n?`${n} PDF file(s) created`:'No 2xx responses or errors to report')}
+/* ============ FOLLOW: manual. Reads stored originals, creates a NEW run of GET requests. Never touches the originals. ============ */
+function relPath(u){u=String(u||'').trim();if(!u||u[0]==='#'||/^urn:/i.test(u))return null;
+ if(!/^https?:\/\//i.test(u))return u.replace(/^\/+/,'')||null;
+ try{const b=new URL(conn.p.base.replace(/\/$/,'')+'/'),x=new URL(u);if(x.pathname.startsWith(b.pathname))return(x.pathname.slice(b.pathname.length)+x.search)||null}catch{}return null}
+function scanObj(inv,a,o,path,depth){
+ if(!o||typeof o!=='object'||depth>40)return;
+ if(Array.isArray(o)){o.forEach((v,i)=>scanObj(inv,a,v,`${path}[${i}]`,depth+1));return}
+ if(o.resourceType==='Bundle'){const t={};for(const e of o.entry||[]){const rt=e.resource?.resourceType||'(none)';t[rt]=(t[rt]||0)+1}
+  inv.bundles.push({attempt:a.key,path,type:o.type??null,total:o.total??null,entries:(o.entry||[]).length,resourceTypes:t});
+  for(const l of o.link||[])if(l.relation==='next'&&l.url)inv.nextLinks.push({attempt:a.key,url:l.url})}
+ if(o.resourceType==='DocumentReference')inv.documentReferences.push({attempt:a.key,path,id:o.id??null,status:o.status??null,date:o.date??null,type:o.type?.text||o.type?.coding?.[0]?.display||null,attachments:(o.content||[]).map(c=>({contentType:c.attachment?.contentType??null,url:c.attachment?.url??null,title:c.attachment?.title??null}))});
+ if(typeof o.reference==='string')inv.references.push({attempt:a.key,field:path+'.reference',reference:o.reference});
+ if(typeof o.contentType==='string'&&(typeof o.url==='string'||typeof o.data==='string'))inv.attachments.push({attempt:a.key,field:path,contentType:o.contentType,url:o.url??null,inlineBase64Length:o.data?o.data.length:null,size:o.size??null,title:o.title??null});
+ for(const [k,v] of Object.entries(o))if(v&&typeof v==='object')scanObj(inv,a,v,path+'.'+k,depth+1)}
+async function scanRun(){
+ if(!S.run)throw Error('No run selected');if(S.active)throw Error('Pause or stop the run first');
+ const inv={run:S.run.id,created:now(),note:'Derived from stored originals; not part of the originals',bundles:[],nextLinks:[],references:[],attachments:[],documentReferences:[],unreadable:[]};let i=0;
+ for(const a of S.atts){
+  if(!a.file||a.status!==200||!a.bodyComplete||a.missing||!/json/i.test(a.contentType||''))continue;
+  setStatus(`Scanning originals… ${++i}`);let obj;
+  try{const b=await getBytes(a);if(b.length>6e7)throw Error('larger than 60 MB; skipped');obj=JSON.parse(new TextDecoder().decode(b))}catch(e){inv.unreadable.push({attempt:a.key,problem:msg(e)});continue}
+  scanObj(inv,a,obj,'$',0)}
+ S.inv=inv;return inv}
+function candidates(kind){
+ const inv=S.inv,have=new Set(S.reqs.filter(r=>(r.method||'GET')==='GET').map(r=>r.path)),out=new Map,img=c=>/^image\//i.test(c||'');
+ const put=(p,field,accept)=>{if(p&&!have.has(p)&&!out.has(p))out.set(p,{path:p,field,accept})};
+ if(kind==='next')for(const l of inv.nextLinks)put(relPath(l.url),'Bundle.link.next');
+ if(kind==='links')for(const r of inv.references){const p=relPath(r.reference);if(p&&!/^Binary\//i.test(p))put(p,r.field)}
+ if(kind==='attachments'||kind==='pictures'){
+  for(const t of inv.attachments){if(!t.url||img(t.contentType)!==(kind==='pictures'))continue;put(relPath(t.url),t.field,t.contentType)}
+  if(kind==='attachments')for(const r of inv.references){const p=relPath(r.reference);if(p&&/^Binary\//i.test(p))put(p,r.field)}}
+ return[...out.values()]}
+const invText=inv=>`Scanned ${S.run.id}: ${inv.bundles.length} bundle(s) · ${inv.documentReferences.length} DocumentReference(s) · ${inv.references.length} reference(s) · ${inv.attachments.length} attachment(s) · ${inv.nextLinks.length} next link(s) · ${inv.unreadable.length} unreadable\nNew GET requests available — next pages: ${candidates('next').length} · links: ${candidates('links').length} · attachments: ${candidates('attachments').length} · pictures: ${candidates('pictures').length}`;
+async function followKind(kind){
+ const inv=await scanRun();$('invInfo').textContent=invText(inv);
+ let list=candidates(kind);if(!list.length){setStatus('Nothing new to follow for '+kind);return}
+ if(!confirm(`Create a new run with ${list.length} GET request(s) (${kind}) from ${S.run.id}?`))return;
+ const auto=kind==='next'&&$('autoNext').checked;
+ for(let round=0;round<1000;round++){const par=S.run;
+  await createRun(list.map(l=>({...l,source:`Follow ${kind} from ${par.id}`})),{kind,parent:par.id,mode:par.mode,dir:par.dir,wait:auto});
+  if(!auto||S.stopped||S.paused)break;
+  await scanRun();list=candidates('next');if(!list.length){setStatus('No more next pages');break}}}
+/* ============ VIEWER (read-only) ============ */
+const TEXTY=/json|xml|text|html|rtf|javascript/i;let showToken=0,shownItem=null,shownKey='';
+function head(i){const a=i.a;if(!a)return`${i.req.method||'GET'} ${i.req.path}`+(i.req.body?`\nBody: ${i.req.body}`:'')+'\nNot attempted';
+ return`${a.method||'GET'} ${a.path}`+(a.body?`\nBody: ${a.body}`:'')+`\n${a.url||''}\nAttempt ${a.no} · ${a.state}`+(a.status!==undefined?` · HTTP ${a.status} ${a.statusText||''} · ${a.bodyComplete?'Body complete':'Body INCOMPLETE'} · ${a.verified&&!a.missing?'Storage verified':'NOT verified'} · ${a.received??0} bytes`:'')+(a.note?`\nNote: ${a.note}`:'')+(a.error?`\nError: ${a.error}`:'')+(a.storageError?`\nStorage error: ${a.storageError}`:'')}
+async function showItem(i){
+ const tkn=++showToken;shownItem=i;shownKey=i.a?.key+'|'+i.a?.state;$('qTop').textContent=head(i);const a=i.a;
+ if(!a||!a.file){$('aBot').textContent='';return}
+ if(a.state==='receiving'){$('aBot').textContent='[receiving — latest data]\n'+(S.live.get(a.key)||'');return}
+ let b=S.rescue.get(a.key);
+ if(!b)try{b=await getBytes(a)}catch(e){if(tkn===showToken)$('aBot').textContent='Stored bytes unavailable: '+msg(e);return}
+ if(tkn!==showToken)return;
+ if(TEXTY.test(a.contentType||'')||!a.contentType){const n=Math.min(b.length,1500000);$('aBot').textContent=new TextDecoder().decode(b.subarray(0,n))+(n<b.length?`\n… display cut at ${n} of ${b.length} bytes; Copy and Save use the complete data`:'')}
+ else $('aBot').textContent=`Binary response (${a.contentType}, ${b.length} bytes). Use Save original.`}
+function items(){const out=[];for(const r of S.reqs){const l=S.byReq.get(r.key)||[];if(!l.length)out.push({req:r});else for(const a of l)out.push({req:r,a})}return out}
+const PAGE=200;
+function render(){
+ if(!S.dirty)return;S.dirty=false;
+ const {c,codes}=counts(S.reqs,S.atts);
+ $('counts').replaceChildren(...Object.entries(c).map(([k,v])=>{const d=document.createElement('div');d.className='c';d.textContent=k;const b=document.createElement('b');b.textContent=v.toLocaleString();d.append(b);return d}));
+ {const {all,cls}=statusTable(codes);const host=$('codes');host.replaceChildren();
+  const card=(t,v,hot)=>{const d=document.createElement('div');d.className='c';d.style.opacity=v?1:.5;if(hot&&v)d.style.borderColor='#c0392b';d.textContent=t;const b=document.createElement('b');b.textContent=v.toLocaleString();d.append(b);host.append(d)};
+  for(const g of ['2xx','3xx','4xx','5xx'])card('All '+g,cls[g]||0,g[0]>='4');
+  for(const [k,v] of Object.entries(all).sort((a,b)=>a[0]-b[0]))card('HTTP '+k+(KNOWN[k]?' '+KNOWN[k]:''),v,k>=400)}
+ $('auth').textContent=conn.state();
+ let l=items();if($('filter').value==='problems')l=l.filter(i=>i.a&&isProblem(i.a));
+ const q=$('search').value.trim().toLowerCase();if(q)l=l.filter(i=>(i.req.path+' '+(i.a?.status??'')+' '+(i.a?.state??'queued')).toLowerCase().includes(q));
+ const pages=Math.max(1,Math.ceil(l.length/PAGE));if($('follow').checked)S.page=pages-1;S.page=Math.min(Math.max(0,S.page),pages-1);
+ $('pageInfo').textContent=`page ${S.page+1}/${pages} · ${l.length} entries`;
+ const host=$('list');host.replaceChildren();
+ for(const i of l.slice(S.page*PAGE,(S.page+1)*PAGE)){const d=document.createElement('div');const a=i.a;d.className='row'+(S.sel&&S.sel.req===i.req&&S.sel.a===a?' sel':'');
+  const s=document.createElement('span');s.className=a&&isProblem(a)?'bad':'ok';s.textContent=a?(a.status??a.state):'queued';
+  d.append(`#${i.req.n}${a&&a.no>1?'.'+a.no:''} `,s,` ${a?a.state:''} · ${i.req.path}`);
+  d.onclick=()=>{S.sel=i;$('follow').checked=false;S.dirty=true};host.append(d)}
+ if($('follow').checked)host.scrollTop=host.scrollHeight;
+ if(S.sel){const key=S.sel.a?.key+'|'+S.sel.a?.state;if(S.sel!==shownItem||key!==shownKey||S.sel.a?.state==='receiving')showItem(S.sel)}}
+setInterval(()=>{try{render()}catch(e){setStatus('Display error: '+msg(e))}},400);
 
+/* ============ UI WIRING ============ */
+async function loadRun(id){
+ S.run=S.runs.get(id)||null;S.reqs=S.run?(await Store.reqs(id)).sort((a,b)=>a.n-b.n):[];S.atts=S.run?(await Store.atts(id)).sort((a,b)=>a.key<b.key?-1:1):[];
+ S.byReq=new Map;for(const a of S.atts){if(!S.byReq.has(a.reqKey))S.byReq.set(a.reqKey,[]);S.byReq.get(a.reqKey).push(a)}
+ for(const l of S.byReq.values())l.sort((a,b)=>a.no-b.no);
+ S.sel=null;shownItem=null;showToken++;$('qTop').textContent='';$('aBot').textContent='';S.page=0;S.dirty=true}
+async function refreshRuns(){const s=$('runSel');s.replaceChildren();for(const r of [...S.runs.values()].sort((a,b)=>a.id<b.id?-1:1)){const o=document.createElement('option');o.value=r.id;o.textContent=r.id+(r.kind&&r.kind!=='main'?' ('+r.kind+')':'');s.append(o)}if(S.run)s.value=S.run.id;S.dirty=true}
+$('runSel').onchange=async()=>{if(S.active){await refreshRuns();return}await loadRun($('runSel').value)};
+const names={base:'FHIR base URL',client:'Client ID',scope:'Scope',authorization:'Authorization endpoint',tokenEndpoint:'Token endpoint',accept:'Accept (optional)'};
+conn.load();
+for(const [k,label] of Object.entries(names)){const l=document.createElement('label');l.textContent=label;const i=document.createElement('input');i.value=conn.p[k];i.onchange=()=>{conn.p[k]=i.value.trim();conn.save()};l.append(i);$('connFields').append(l)}
+function guard(fn){return async()=>{try{await fn();S.dirty=true}catch(e){setStatus('Error: '+msg(e))}}}
+$('bDisc').onclick=guard(async()=>{const e=await conn.discover();for(const [i,k] of Object.keys(names).entries())$('connFields').children[i].lastChild.value=conn.p[k];setStatus('Endpoints discovered'+(e.length?' (notes: '+e.join('; ')+')':''))});
+$('bLogin').onclick=guard(()=>conn.login());
+$('bRenew').onclick=guard(async()=>{await conn.renew();setStatus('Token renewed')});
+$('bLogout').onclick=guard(()=>{conn.logout();setStatus('Logged out locally')});
+$('bRun').onclick=guard(startRun);
+$('bPause').onclick=guard(()=>{S.paused=true;setStatus('Pausing after current transfers finish…')});
+$('bResume').onclick=guard(async()=>{if(!S.run)throw Error('No run selected');if(S.run.mode==='disk')await dirFor(S.run,'readwrite');const p=pending();if(!p.length){setStatus('Nothing left to send');return}setStatus('Running');process(p)});
+$('bRetry').onclick=guard(async()=>{if(!S.run)throw Error('No run selected');if(S.run.mode==='disk')await dirFor(S.run,'readwrite');const f=failed();if(!f.length){setStatus('No failed requests to retry');return}setStatus(`Retrying ${f.length} failed request(s) as new attempts`);process(f)});
+$('bStop').onclick=guard(()=>{S.stopped=true;for(const c of S.ctl)c.abort('Stopped by user');setStatus('Stopping…')});
+$('bDel').onclick=guard(async()=>{if(S.active)throw Error('Stop the run first');if(!S.run||!confirm('Delete '+S.run.id+' and all its stored responses?'))return;
+ await Store.delRun(S.run.id,S.reqs,S.atts);S.runs.delete(S.run.id);const last=[...S.runs.keys()].sort().at(-1);await loadRun(last);await refreshRuns()});
+$('bInv').onclick=guard(async()=>{$('invInfo').textContent=invText(await scanRun());setStatus('Scan finished')});
+$('bInvSave').onclick=guard(async()=>{const inv=S.inv||await scanRun();saveBlob(new Blob([JSON.stringify(inv,null,2)],{type:'application/json'}),S.run.id+'_Inventory.json')});
+for(const [id,k] of [['fNext','next'],['fLinks','links'],['fAtt','attachments'],['fPic','pictures']])$(id).onclick=guard(()=>followKind(k));
+$('bPdfR').onclick=guard(()=>makeReports(['review']));$('bPdfE').onclick=guard(()=>makeReports(['errors']));
+$('ptId').value=localStorage.getItem('MRD-pt')||'';$('ptId').onchange=()=>localStorage.setItem('MRD-pt',$('ptId').value.trim());
+$('bStd').onclick=guard(()=>{if(!$('ptId').value.trim())throw Error('Enter the Patient ID first');
+ const L=['Patient/{patient}','AllergyIntolerance?patient={patient}','Condition?patient={patient}','Encounter?patient={patient}','Immunization?patient={patient}','MedicationRequest?patient={patient}','Procedure?patient={patient}','DiagnosticReport?patient={patient}','DocumentReference?patient={patient}','Observation?patient={patient}&category=laboratory','Observation?patient={patient}&category=vital-signs'];
+ const t=$('input');t.value=(t.value.trim()?t.value.trim()+'\n':'')+L.join('\n')+'\n'});
+$('bVerify').onclick=guard(verifyAll);$('bRescue').onclick=guard(retryRescue);
+$('bFolder').onclick=guard(async()=>{if(!window.showDirectoryPicker)throw Error('This browser has the folder API disabled (Brave: brave://flags/#file-system-access-api)');S.dir=await showDirectoryPicker({mode:'readwrite'});setStatus('Disk folder: '+S.dir.name)});
+$('bPrep').onclick=guard(async()=>showIssues(await sources()));
+$('filter').onchange=()=>{S.page=0;S.dirty=true};$('search').oninput=()=>{S.page=0;S.dirty=true};
+$('bPrev').onclick=()=>{$('follow').checked=false;S.page--;S.dirty=true};$('bNext').onclick=()=>{$('follow').checked=false;S.page++;S.dirty=true};
+$('follow').onchange=()=>S.dirty=true;
+$('bCopy').onclick=guard(async()=>{const a=shownItem?.a;if(!a)throw Error('Select a stored response');const b=S.rescue.get(a.key)||await getBytes(a);await navigator.clipboard.writeText(new TextDecoder().decode(b))});
+$('bSave').onclick=guard(async()=>{const a=shownItem?.a;if(!a?.file)throw Error('Select a stored response first');
+ const b=S.rescue.get(a.key)||await getBytes(a);
+ if(b.length!==a.received||(a.sha256&&await sha(b)!==a.sha256))throw Error('Stored bytes failed verification; file not saved as an original');
+ saveBlob(new Blob([b],{type:a.contentType||'application/octet-stream'}),a.file)});
+for(const [kind,label,text] of [['complete','Complete_run','Complete run'],['originals','Originals','Originals only'],['questions','Questions','Questions only'],['qa','Questions_and_answers','Questions and answers'],['errors','Errors','Errors only'],['new','New_records','New records only']]){
+ const b=document.createElement('button');b.textContent=text;b.onclick=guard(()=>download(kind,label));$('dl').append(b)}
+const addFiles=async list=>{for(const f of list)S.sources.push({name:f.webkitRelativePath||f.name,text:await f.text()});$('fileInfo').textContent=S.sources.length+' file(s) loaded; each is parsed separately'};
+$('files').onchange=guard(()=>addFiles($('files').files));$('dir').onchange=guard(()=>addFiles($('dir').files));
+$('bClearFiles').onclick=()=>{S.sources=[];$('fileInfo').textContent='';$('files').value='';$('dir').value=''};
 
-const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
-const a=new Archive,k=new Knowledge,c=new Connection;let dirty=true,current=null,op='main',tab='Live',page=0,preview=[],notes=[],deferred=[],cap=[],selectedMethods=new Set,chosenCategories=new Set,categoryInitialized=false,exported=new Map,processing=false,detailRow=null,detailText='',folderFiles=[],zipFile=null;const settings=new Map,inputs=new Map;let knowledgeOpened=false;
-let knowledgeOpening=null;async function openKnowledge(){if(knowledgeOpened)return;if(knowledgeOpening)return knowledgeOpening;knowledgeOpening=k.openStorage().then(()=>{knowledgeOpened=true;renderCategories();return k.flush()}).catch(e=>log('Learning database unavailable; using memory',{error:message(e)})).finally(()=>knowledgeOpening=null);return knowledgeOpening}
-let runner=new Runner(a,c,()=>dirty=true);const activity=(s)=>{$('activity').textContent=s;dirty=true};async function log(s,d={}){activity(s+(d.error?' — '+d.error:''));await a.log(s,d)}c.notify=(s,d={})=>{log(s,d).catch(e=>activity(message(e)))};c.load();
-function btn(parent,label,fn){const b=el('button',label);b.type='button';b.onclick=async()=>{try{await fn();dirty=true}catch(e){await log(label+' failed',{error:message(e)})}};$(parent).append(b);return b}
-const field=(parent,label,value,onChange,type='text')=>{const l=el('label',label),i=el('input');i.type=type;i.value=value;i.onchange=()=>onChange(i.value);l.append(i);$(parent).append(l);return i};
-const activeRows=()=>[...a.rows.values()].filter(r=>r.run===current?.id);const allRows=()=>[...a.rows.values()];const getSettings=type=>({...defaults(),...settings.get(type)});
-function refreshRuns(){const s=$('run');s.replaceChildren();for(const r of a.runs.values()){const o=el('option',`${r.id} · ${r.mode}`);o.value=r.id;s.append(o)}if(current)s.value=current.id;dirty=true}
-async function ensure(){if(!current){current=await a.newRun($('storage').value);refreshRuns()}return current}
-async function newRun(){if(runner.active||processing)throw Error('Finish current operation first');current=await a.newRun($('storage').value);op='main';refreshRuns();activity('New run '+current.id)}
-$('run').onchange=()=>{current=a.runs.get($('run').value);page=0;dirty=true};current=[...a.runs.values()].at(-1)??null;refreshRuns();
-const profileFields={};for(const [key,label] of Object.entries({base:'FHIR base URL',client:'Public client ID',redirect:'Registered redirect URI',scope:'SMART requested scope (Read + Search)',authorization:'Authorization endpoint',tokenEndpoint:'Token endpoint',accept:'Accept (optional; blank by default)'}))profileFields[key]=field('connectionFields',label,c.profile[key],v=>c.profile[key]=v);
-function profile(){for(const [key,i] of Object.entries(profileFields))c.profile[key]=i.value;c.save()}
-function profileDisplay(){for(const [key,i] of Object.entries(profileFields))i.value=c.profile[key]??''}
-async function connectionDiscovery(){profile();const r=await ensure();const q=[{path:c.profile.base.replace(/\/$/,'')+'/.well-known/smart-configuration',method:'GET',operation:'read'},{path:'metadata',method:'GET',operation:'read'}];const rows=await execute(q,'connection',false);for(const row of rows){try{const x=JSON.parse(await(await a.blob(row)).text());if(x.authorization_endpoint)c.profile.authorization=x.authorization_endpoint;if(x.token_endpoint)c.profile.tokenEndpoint=x.token_endpoint;if(x.resourceType==='CapabilityStatement'){cap=capabilityMethods(x);renderMethods();for(const rest of x.rest??[])for(const ext of rest.security?.extension??[])for(const e of ext.extension??[]){if(e.url==='authorize'&&!c.profile.authorization)c.profile.authorization=e.valueUri;if(e.url==='token'&&!c.profile.tokenEndpoint)c.profile.tokenEndpoint=e.valueUri}}}catch(e){await log('Discovery response could not be parsed',{id:row.id,error:message(e)})}}profileDisplay();c.save()}
-btn('auth','Discover SMART + metadata',connectionDiscovery);btn('auth','Login',()=>{profile();return c.login()});btn('auth','Renew',()=>c.renew());btn('auth','Logout locally',()=>c.logout());btn('auth','Save profile',profile);btn('auth','Metadata',()=>execute([{path:'metadata',method:'GET',operation:'read'}],'connection'));
-// OAuth callback is started after the interface is built (see end of script).
-btn('runs','New Run',newRun);btn('runs','Choose disk folder',async()=>{a.folder=await showDirectoryPicker({mode:'readwrite'});if(current?.mode==='disk'){a.folders.set(current.id,a.folder);const id=current.id,h=a.folder;a.queueWrite(id,async()=>put(await a.storageDB(),'folders',id,h))}activity('Disk folder selected')});btn('runs','Reconnect disk folder',async()=>{const h=await a.root(await ensure());const result=await h.requestPermission({mode:'readwrite'});activity('Folder permission: '+result)});btn('runs','Clean selected run',async()=>{if(runner.active||processing)throw Error('Operation active');if(current&&confirm('Delete selected run index and database bodies? Disk originals remain. Learning is unchanged.')){await a.clearRun(current);current=[...a.runs.values()].at(-1)??null;refreshRuns()}});btn('runs','Clean old runs',async()=>{if(runner.active||processing)throw Error('Operation active');if(confirm('Delete all other run indexes and database bodies? Learning and disk originals remain.'))for(const r of [...a.runs.values()])if(r.id!==current?.id)await a.clearRun(r);refreshRuns()});
-btn('quick','Main Run',()=>startInput(['JSON','Terms','Templates']));btn('quick','Pause',()=>{runner.pauseNow();activity('Paused: active transfers interrupted; available bytes and pending requests retained.')});btn('quick','Resume',resumePending);btn('quick','Stop',()=>{runner.stop();activity('Stop requested')});btn('quick','Follow',()=>prepareFollow('follow'));btn('quick','Next Pages',()=>prepareFollow('next'));btn('quick','Fetch',()=>prepareFetch());btn('quick','Pictures',()=>prepareFollow('picture'));btn('quick','Attachments',()=>prepareFollow('attachment'));btn('quick','Smart Discovery',()=>prepareFollow('smart'));btn('quick','Recovery',()=>prepareRecovery());
-for(const name of ['JSON','Terms','Templates']){const panel=el('div',undefined,'panel');panel.append(el('h3',name));const text=el('textarea');text.placeholder=name==='Terms'?'One term or complete GET request per line':name==='Templates'?'Prepared requests or search templates':'Paste prepared JSON or complete GET paths';const files=el('input');files.type='file';files.multiple=true;const dir=el('input');dir.type='file';dir.multiple=true;dir.setAttribute('webkitdirectory','');const info=el('div','No files','muted'),bar=el('div',undefined,'bar');bar.id='input-'+name;panel.append(text,el('label','Add files'),files,el('label','Add folder'),dir,info,bar);$('inputs').append(panel);const state={text,parts:[],edited:false,info};inputs.set(name,state);text.oninput=()=>{state.edited=true;info.textContent='Edited text will be used; loaded originals remain available until cleared'};async function load(list){for(const f of list)state.parts.push({name:f.webkitRelativePath||f.name,text:await f.text()});text.value=state.parts.map(p=>p.text).join('\n');state.edited=false;info.textContent=state.parts.map(p=>p.name).join(' · ')}files.onchange=()=>load(files.files).catch(e=>log('Input import error',{error:message(e)}));dir.onchange=()=>load(dir.files).catch(e=>log('Folder import error',{error:message(e)}));btn(bar.id,'Paste',async()=>{text.value=await navigator.clipboard.readText();state.edited=true});btn(bar.id,'View original inputs',()=>showObject(state.parts));btn(bar.id,'Clear',()=>{state.parts=[];state.edited=false;text.value='';info.textContent='No files'});btn(bar.id,'Prepare',()=>prepareInputs([name]));btn(bar.id,'Run Only '+name,()=>startInput([name]))}
-async function resumePending(){if(runner.active){if(runner.paused){runner.paused=false;activity('Scheduling resumed');return}throw Error('Another operation is active')}const run=await ensure(),rows=activeRows().filter(r=>r.state==='paused'||r.state==='queued');if(!rows.length){activity('No paused or queued requests in selected run');return}for(const r of rows){r.state='queued';await a.save(r)}const activeRunner=runner,groups=new Map;for(const r of rows){if(!groups.has(r.operation))groups.set(r.operation,[]);groups.get(r.operation).push(r)}for(const [operation,batch] of groups){if(runner!==activeRunner)break;op=operation;tab='Live';await activeRunner.run(run,operation,[],getSettings(operation),batch);if(activeRunner.paused||activeRunner.stopped)break}}
-const DEFAULT_METHODS=`Observation?code:text=\${term}
-Observation?code=\${term}
-Condition?code:text=\${term}
-Condition?code=\${term}
-DocumentReference?description=\${term}
-DiagnosticReport?code:text=\${term}
-DiagnosticReport?code=\${term}
-Procedure?code:text=\${term}
-Procedure?code=\${term}
-ServiceRequest?code:text=\${term}
-ServiceRequest?code=\${term}
-MedicationRequest?code=\${term}
-Encounter?identifier=\${term}
-Observation?identifier=\${term}
-DocumentReference?identifier=\${term}
-ServiceRequest?identifier=\${term}
-ResearchStudy?title=\${term}
-ResearchStudy?identifier=\${term}
-ResearchSubject?identifier=\${term}
-Practitioner?name=\${term}`;
-try{const saved=localStorage.getItem('HCooper-Editable-Term-Methods');$('methods').value=saved&&saved.trim()?saved:DEFAULT_METHODS}catch{$('methods').value=DEFAULT_METHODS}
-$('methods').oninput=()=>{try{localStorage.setItem('HCooper-Editable-Term-Methods',$('methods').value)}catch(e){log('Could not save template preferences',{error:message(e)})}};
-btn('methodActions','Restore starter templates',()=>{$('methods').value=DEFAULT_METHODS;$('methods').oninput()});
-function renderMethods(){const host=$('advertised');host.replaceChildren();const s=el('select');s.multiple=true;s.size=8;for(const m of cap){const o=el('option',m.template+' ['+m.type+']');o.value=m.template;o.selected=selectedMethods.has(m.template);s.append(o)}s.onchange=()=>selectedMethods=new Set([...s.selectedOptions].map(o=>o.value));host.append(s)}renderMethods();btn('methodActions','Select all advertised methods',()=>{selectedMethods=new Set(cap.map(m=>m.template));renderMethods()});btn('methodActions','Clear advertised selection',()=>{selectedMethods.clear();renderMethods()});btn('methodActions','Copy selected methods',()=>navigator.clipboard.writeText([...selectedMethods].join('\n')));
-function pieces(name){const x=inputs.get(name);return x.parts.length&&!x.edited?x.parts:[{name,text:x.text.value}]}
-function prepareInputs(names){const out=[],n=[],ts=[...$('methods').value.split(/\r?\n/).filter(s=>s.trim()),...selectedMethods];if(names.includes('Templates')||names.includes('Terms'))for(const f of pieces('Templates')){const p=prepare(f.text,f.name);for(const q of p.questions){if(q.path.includes('${term}')){if(names.includes('Terms')&&pieces('Terms').some(f=>f.text.trim()))ts.push(q.path);else n.push({isNote:true,input:q.path,error:'Reusable template not sent: no Terms included to fill ${term}.'})}else if(names.includes('Templates'))out.push(q)}n.push(...p.notes)}for(const name of names){if(name==='Templates')continue;for(const f of pieces(name)){const p=name==='Terms'?terms(f.text,ts):prepare(f.text,f.name);out.push(...p.questions);n.push(...p.notes)}}setPreview(out,n,'main');void a.log('Original inputs and template expansion',{run:current?.id??null,panels:names,inputs:Object.fromEntries([...new Set([...names,...(names.includes('Terms')?['Templates']:[])])].map(name=>[name,{used:pieces(name),loadedOriginals:inputs.get(name).parts}])),templates:ts,questions:out,notes:n});return out}
-function setPreview(q,n,operation){preview=q.map((x,i)=>({...x,previewId:i,removed:false}));notes=n;op=operation;tab='Preview';page=0;dirty=true;void a.log('Prepared requests and input issues',{run:current?.id??null,operation,questions:q,notes:n});activity(`${operation}: ${q.length} prepared; original inputs retained in Activity`)}
-async function startInput(names){await ensure();prepareInputs(names);return runPrepared()}
-btn('inputActions','Prepare all inputs',()=>prepareInputs(['JSON','Terms','Templates']));btn('inputActions','Run all inputs',()=>startInput(['JSON','Terms','Templates']));btn('inputActions','Run Prepared',runPrepared);btn('inputActions','Run deferred Read/Search group',async()=>{const q=deferred;deferred=[];saveDeferred();await execute(q,'main')});
-const saveDeferred=()=>{try{localStorage.setItem('HCooper-Deferred-Queue',JSON.stringify(deferred))}catch(e){}};try{deferred=JSON.parse(localStorage.getItem('HCooper-Deferred-Queue')||'[]')}catch{deferred=[]}
-function chooseExecution(q){const mode=$('execution').value;if(mode==='all')return{now:q,later:[]};const first=mode.startsWith('search')?'search':'read';const yes=q.filter(x=>x.operation===first||!['read','search'].includes(x.operation)),other=q.filter(x=>['read','search'].includes(x.operation)&&x.operation!==first);const both=mode==='searchFirst'||mode==='readFirst';if(!both){deferred.push(...other);saveDeferred()}void a.log('User-selected execution mode',{mode,deferred:both?[]:other,selected:yes,runAfter:both?other:[]});activity(`${yes.length} ${first}; ${other.length} ${both?'run afterwards':'deferred and available separately'}`);return{now:yes,later:both?other:[]}}
-async function runPrepared(){const q=preview.filter(x=>!x.removed).map(({previewId,removed,...x})=>x);await a.log('Execution selection',{run:current?.id,operation:op,questions:q,userRemoved:preview.filter(x=>x.removed),notes});const sel=op==='main'?chooseExecution(q):{now:q,later:[]};await execute(sel.now,op);if(sel.later.length&&!runner.stopped&&!runner.paused)await execute(sel.later,op)}
-async function learn(rows,rebuild=false){processing=true;try{void openKnowledge();await k.learn(a,rows,(n,total,s)=>activity(`Learning after capture ${n}/${total}: ${s}`),rebuild);renderCategories();activity('Post-run learning finished')}finally{processing=false;dirty=true}}
-async function execute(q,operation,doLearn=false){
- if(processing||runner.active)throw Error('Pause or finish the current operation first');profile();const run=await ensure(),activeRunner=runner;op=operation;tab='Live';page=0;
- let batch=q,allReceived=[];
- do{const rows=await activeRunner.run(run,operation,batch,getSettings(operation));allReceived.push(...rows);
- if(activeRunner.stopped||activeRunner.paused)break;
- if(doLearn)await learn(rows);
- if(operation==='recovery'&&getSettings(operation).retries>0){let remaining=rows.filter(r=>r.state!=='complete'||(r.status??0)>=400);for(let i=0;i<getSettings(operation).retries&&remaining.length&&!activeRunner.stopped&&!activeRunner.paused;i++){await new Promise(ok=>setTimeout(ok,getSettings(operation).delay*1000));if(activeRunner.stopped||activeRunner.paused)break;const next=await activeRunner.run(run,operation,remaining.map(r=>({...r.q,recoveryOf:r.id})),getSettings(operation));allReceived.push(...next);if(activeRunner.stopped||activeRunner.paused)break;if(doLearn)await learn(next);remaining=next.filter(r=>r.state!=='complete'||(r.status??0)>=400)}}
- if(!$('cascade').checked||!['follow','next','smart','picture','attachment'].includes(operation)||activeRunner.stopped||activeRunner.paused)break;
- await learn(rows,true);if(activeRunner.stopped||activeRunner.paused)break;
- batch=k.connected(rows,operation);if(batch.length)activity(`Continuing connected traversal: ${batch.length} paths, repeats included`)
- }while(batch.length);
- if(runner===activeRunner)activity(`${operation} finished: ${allReceived.length} attempt records. See history and local errors.`);return allReceived
-}
-async function startSection2(){
- if(processing)throw Error('Another explicit analysis is active');
- if(runner.active){if(!runner.paused&&!runner.stopped)throw Error('Pause or Stop Section 1 first');const old=runner;old.pauseNow();runner=new Runner(a,c,()=>dirty=true);for(const [id,item] of old.live)runner.live.set(id,item);for(const r of activeRows())if(r.state==='queued'){r.state='paused';void a.save(r)}void a.log('Section 2 handoff without waiting for interrupted transfers',{run:current?.id});}
- await ensure();const rows=activeRows().map(r=>structuredClone(r));void a.log('Section 2 started by user',{run:current.id,records:rows.map(r=>r.id)});await learn(rows,true);setPreview(k.connected(rows,'follow'),[],'follow');activity('Section 2: available first-run records indexed; follow requests prepared. Interrupted transfers and later-arriving bytes remain in the original run.');
-}
-
-btn('follow','Start Section 2 — transfer and prepare',startSection2);
-async function prepareFollow(kind){if(runner.active||processing)throw Error('Finish active retrieval/learning first');await learn(activeRows());const candidates=k.connected(activeRows(),kind);setPreview(candidates,[],kind)}
-for(const [kind,label] of Object.entries({follow:'Follow Links',next:'Next Pages',picture:'Pictures',attachment:'Attachments',smart:'Smart Discovery'}))btn('follow',label,()=>prepareFollow(kind));btn('follow','Recovery',prepareRecovery);function prepareFetch(){const p=prepare($('fetch').value,'Fetch');setPreview(p.questions,p.notes,'fetch')}btn('fetchActions','Prepare Fetch',prepareFetch);btn('fetchActions','Run Fetch',()=>{prepareFetch();return runPrepared()});
-const diagCache=new Map;async function refreshDiag(){for(const r of activeRows()){const c=diagCache.get(r.id);if(c&&c.rev===r.revision)continue;let found=false;try{const raw=await(await a.blob(r,'any')).text();if(!raw.trim())found=true;else{const x=JSON.parse(raw),stack=[x];while(stack.length){const v=stack.pop();if(v&&typeof v==='object'){if(v.resourceType==='OperationOutcome')found=true;if(v.resourceType==='Bundle'&&!(v.entry?.length))found=true;stack.push(...Object.values(v))}}}}catch{}diagCache.set(r.id,{rev:r.revision,found})}}
-function diagnosticRows(){return activeRows().filter(r=>r.state!=='complete'||(r.status??0)>=400||diagCache.get(r.id)?.found||k.observations.get(r.id)?.diagnostics?.length)}
-async function prepareRecovery(){await refreshDiag();const rows=diagnosticRows();setPreview(rows.map(r=>({...r.q,label:`Recovery of ${r.id}`,recoveryOf:r.id})),[],'recovery')}
-const knownCategories=new Set;function renderCategories(){const names=[...new Set([...k.items.values()].map(i=>i.category))].sort();const host=$('categories');host.replaceChildren();for(const n of names){if(!knownCategories.has(n)&&n!=='directory-only doctors')chosenCategories.add(n);knownCategories.add(n);const l=el('label'),cb=el('input');cb.type='checkbox';cb.checked=chosenCategories.has(n);cb.onchange=()=>{if(cb.checked)chosenCategories.add(n);else chosenCategories.delete(n);dirty=true};l.append(cb,document.createTextNode(n));host.append(l)}categoryInitialized=true}renderCategories();btn('learningActions','Learn selected run',()=>learn(activeRows()));btn('learningActions','Relearn all saved runs',()=>learn(allRows(),true));btn('learningActions','Inventory',()=>{tab='Inventory';page=0});btn('learningActions','Found but not yet explored',()=>{tab='Uncategorized';page=0});btn('learningActions','Observed methods / exact questions',()=>{tab='Methods';page=0});btn('learningActions','Cooper diagnostics',()=>{tab='Diagnostics';page=0});btn('learningActions','Add / edit evidence',async()=>{await openKnowledge();const i=JSON.parse($('manualEvidence').value);k.add(i);await k.flush();renderCategories()});btn('learningActions','Copy selected inventory',()=>navigator.clipboard.writeText(JSON.stringify([...k.items.values()].filter(i=>chosenCategories.has(i.category)),null,2)));const LEARN_DEFAULT=['Encounter?identifier=${value}','Observation?identifier=${value}','DocumentReference?identifier=${value}','${resourceType}/${id}','${resourceType}?identifier=${system}|${value}'].join('\n');
-try{const sv=localStorage.getItem('HCooper-Learning-Methods');$('learnMethods').value=sv&&sv.trim()?sv:LEARN_DEFAULT}catch{$('learnMethods').value=LEARN_DEFAULT}
-$('learnMethods').onchange=()=>{try{localStorage.setItem('HCooper-Learning-Methods',$('learnMethods').value)}catch{}};
-function candidateSelection(){const q=$('filter').value.toLowerCase(),kind=$('candKind').value;return[...k.items.values()].filter(i=>(kind==='all'||i.kind===kind)&&(!q||JSON.stringify(i).toLowerCase().includes(q)))}
-function followUps(items,templates){const out=[],nn=[],seen=new Set;let skipped=0,nsDrop=0;for(const t of templates){if(!/\$\{\w+\}/.test(t))nn.push({isNote:true,input:t,error:'Method has no placeholder; use JSON/Fetch for standalone requests.'})}for(const i of items){const om=String(i.owner??'').match(/^([A-Z][A-Za-z0-9]+)\/(.+)$/);const v={value:i.value,system:i.kind==='identifier'?i.system:undefined,resourceType:i.kind==='resource'?i.system:om?.[1],id:i.kind==='resource'?i.value:om?.[2]};for(const t of templates){const need=[...t.matchAll(/\$\{(\w+)\}/g)].map(m=>m[1]);if(!need.length)continue;if(need.some(n=>v[n]===undefined||v[n]===null||v[n]===''||!(n in v))){skipped++;continue}if(i.kind==='identifier'&&i.system&&!need.includes('system'))nsDrop++;const path=t.replace(/\$\{(\w+)\}/g,(_,n)=>encodeURIComponent(v[n]));const key=path;if(seen.has(key))continue;seen.add(key);out.push({path,method:'GET',operation:'search',source:'Learning candidates',input:i.value,template:t,field:i.evidence?.[0]?.field??'',label:i.owner||'',candidate:{kind:i.kind,system:i.system??'',owner:i.owner??'',evidence:i.evidence}})}}if(skipped)nn.push({isNote:true,error:`${skipped} candidate/method pairs skipped because a placeholder could not be filled from that candidate (nothing was guessed).`});if(nsDrop)nn.push({isNote:true,error:`${nsDrop} identifier candidates were used with methods that omit \${system}; their namespace is kept in the request metadata only.`});return{out,nn}}
-btn('learningActions','Show all discovered values',async()=>{await openKnowledge();tab='All values';page=0});
-btn('learningActions','Prepare follow-up requests',async()=>{await openKnowledge();const sel=candidateSelection(),m=$('learnMethods').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);if(!m.length)throw Error('Add at least one follow-up method');if(sel.length*m.length>5000&&!confirm(`${sel.length} candidates x ${m.length} methods may prepare many requests. Continue? (Narrow with Display search / kind to reduce)`))return;const r=followUps(sel,m);setPreview(r.out,r.nn,'smart')});
-btn('learningActions','Run prepared requests',runPrepared);
-btn('learningActions','Export all candidates',async()=>{await openKnowledge();saveJSON({format:'HCooper-Straight-candidates',note:'Every discovered value, identifier, resource id and JSON path with its exact field path, owner and system (namespace).',methods:$('learnMethods').value.split(/\r?\n/).filter(Boolean),items:[...k.items.values()],observations:[...k.observations.values()]},'all-candidates.json')});
-btn('learningActions','Prepare manual inventory requests',()=>{const p=prepare($('manualEvidence').value,'Manual inventory requests');setPreview(p.questions,p.notes,'smart')});btn('learningActions','Select all categories',()=>{chosenCategories=new Set([...k.items.values()].map(i=>i.category));renderCategories()});
-for(const t of ['Live','Preview','History','HTTP 200','HTTP 400','HTTP 401','HTTP 403','HTTP 404','HTTP 429','Errors','Local Problems','Inventory','All values','Uncategorized','Methods','Diagnostics','Activity'])btn('tabs',t,()=>{tab=t;page=0});$('filter').oninput=()=>{page=0;dirty=true};btn('viewActions','Previous page',()=>{page=Math.max(0,page-1)});btn('viewActions','Next page',()=>{page++});btn('viewActions','Run Prepared',runPrepared);btn('viewActions','Restore all preview',()=>preview.forEach(x=>x.removed=false));btn('viewActions','Copy prepared JSON',()=>navigator.clipboard.writeText(JSON.stringify(preview.filter(x=>!x.removed).map(({previewId,removed,...x})=>x),null,2)));btn('viewActions','Download prepared JSON',()=>saveJSON({requests:preview.filter(x=>!x.removed).map(({previewId,removed,...x})=>x),allPrepared:preview,notes,deferred,operation:op},'prepared-search.json'));
-function rowButton(host,label,fn){const b=el('button',label);b.onclick=async()=>{try{await fn();dirty=true}catch(e){await log(label+' failed',{error:message(e)})}};host.append(b)}
-function showObject(x){detailRow=null;detailText=JSON.stringify(x,null,2);$('detail').hidden=false;$('detailBody').textContent=detailText}
-async function showOriginal(r){detailRow=r;const missing=[];detailText=await(await a.blob(r,'any',missing)).text();if(missing.length)activity('Available response shown; missing chunks: '+JSON.stringify(missing));$('detail').hidden=false;$('detailBody').textContent=detailText}btn('detailActions','Copy full displayed original',()=>navigator.clipboard.writeText(detailText));btn('detailActions','Download original bytes',async()=>{if(!detailRow)throw Error('Open a stored original first');saveBlob(await a.blob(detailRow),rawName(detailRow).split('/').at(-1))});btn('detailActions','Close',()=>{$('detail').hidden=true;detailText='';detailRow=null});
-function render(){if(!dirty)return;dirty=false;if(tab==='Errors'&&!runner.active)void refreshDiag().then(()=>dirty=true);const rows=activeRows(),counts={prepared:rows.length,attempted:rows.filter(r=>r.started).length,'HTTP response':rows.filter(r=>r.status!==undefined).length,'complete body':rows.filter(r=>r.state==='complete').length,partial:rows.filter(r=>r.state==='partial').length,'not sent':rows.filter(r=>['queued','paused','cancelled','not-sent'].includes(r.state)).length,'local errors':rows.filter(r=>r.error||r.storageError).length,bytes:rows.reduce((s,r)=>s+r.bytes,0)};for(const code of [200,400,401,403,404,429,...new Set(rows.map(r=>r.status).filter(x=>x!==undefined))])counts['HTTP '+code]=rows.filter(r=>r.status===code).length;$('counts').textContent=Object.entries(counts).map(([k,v])=>`${k}: ${v.toLocaleString()}`).join('  |  ');const host=$('window');host.replaceChildren();let list=[];if(tab==='Live')list=[...runner.live.values()];else if(tab==='Preview')list=[...preview,...notes.map(x=>({...x,isNote:true}))];else if(tab==='All values')list=[...k.items.values()].filter(i=>$('candKind').value==='all'||i.kind===$('candKind').value);else if(tab==='Inventory')list=[...k.items.values()].filter(i=>chosenCategories.has(i.category));else if(tab==='Uncategorized')list=[...k.items.values()].filter(i=>i.category==='uncategorized');else if(tab==='Methods')list=[...k.observations.values()];else if(tab==='Diagnostics')list=[...k.observations.values()].filter(x=>x.diagnostics?.length||x.error||x.learningError||x.parseNote);else if(tab==='Activity')list=a.events;else if(tab==='Errors')list=diagnosticRows();else if(tab==='Local Problems')list=rows.filter(r=>r.error||r.storageError);else if(tab.startsWith('HTTP '))list=rows.filter(r=>r.status===Number(tab.slice(5)));else list=rows;const query=$('filter').value.toLowerCase();if(query)list=list.filter(x=>JSON.stringify(x).toLowerCase().includes(query));const limit=100;page=Math.min(page,Math.max(0,Math.ceil(list.length/limit)-1));$('viewInfo').textContent=`${tab}: ${list.length} entries · page ${page+1} · ${tab==='Preview'?preview.filter(q=>!q.removed).length+' selected':''}`;for(const x of list.slice(page*limit,(page+1)*limit)){const h=el('div',undefined,'item');if(tab==='Preview'&&!x.isNote){if(x.removed)h.classList.add('removed');h.append(el('div',`${x.label??''} ${x.method??'GET'} ${x.path??''}`,'question'),el('pre',JSON.stringify({source:x.source,field:x.field,input:x.input},null,2)));rowButton(h,x.removed?'Restore':'X',()=>x.removed=!x.removed);rowButton(h,'Edit path',()=>{const v=prompt('Exact request path',x.path);if(v!==null)x.path=v});rowButton(h,'Set operation label',()=>{const v=prompt('search, read or unspecified',x.operation??'unspecified');if(v!==null)x.operation=v});rowButton(h,'View',()=>showObject(x))}else if(tab==='Live'||x.q){const r=x.row??x;h.append(el('div',`${r.method??r.q.method??'GET'} ${r.url??r.q.path}`,'question'),el('div',`${r.status??'no HTTP status'} · ${r.state} · ${r.bytes} bytes ${r.error??''} ${r.storageError??''}`));if(x.text!==undefined)h.append(el('pre',x.text,'answer'));rowButton(h,'View full original',()=>showOriginal(r));rowButton(h,'Request detail',()=>showObject(r));if(['queued','attempted','receiving'].includes(r.state))rowButton(h,'X cancel',()=>runner.cancel(r.id))}else{h.append(el('pre',JSON.stringify(x,null,2)));rowButton(h,'View / copy',()=>showObject(x));if(x.kind){rowButton(h,'Edit category',async()=>{const v=prompt('Category',x.category);if(v!==null){x.category=v;k.add(x);await k.flush();renderCategories()}});rowButton(h,'Prepare GET',()=>{const p=prompt('Enter a complete request path using this evidence',x.value);if(p!==null)setPreview([{path:p,method:'GET',input:x,operation:'unspecified'}],[],'smart')})}}host.append(h)}if(tab==='Live'&&$('auto').checked)host.scrollTop=host.scrollHeight}
-setInterval(()=>{try{render()}catch(e){$('activity').textContent='Display error: '+message(e);console.error(e)}},350);
-const labels={workers:'Concurrent workers',spacing:'Seconds between starts',wait:'Response wait seconds (0 = off)',idle:'Transfer idle seconds (0 = off)',retries:'Recovery retries',delay:'Recovery delay seconds'};const sf={};for(const [key,label] of Object.entries(labels))sf[key]=field('settings',label,defaults()[key],()=>{},'number');function loadSettings(){for(const [key,i] of Object.entries(sf))i.value=getSettings($('target').value)[key]}$('target').onchange=loadSettings;loadSettings();function applySettings(s){const target=$('target').value;settings.set(target,s);if(runner.active&&runner.operation===target)runner.settings={...defaults(),...s};activity('Temporary settings saved for '+target+'; active transfers keep original settings');loadSettings()}btn('settingActions','Apply Manual',()=>applySettings(Object.fromEntries(Object.entries(sf).map(([k,i])=>[k,Math.max(0,Number(i.value)||0)]))));btn('settingActions','Reset',()=>{settings.delete($('target').value);if(runner.active&&runner.operation===$('target').value)runner.settings=defaults();loadSettings()});let suggestion=null;btn('smartActions','Suggest settings',()=>{const failed=activeRows().filter(r=>r.operation===$('target').value&&r.error);suggestion={...defaults(),workers:1,wait:0,idle:0};$('suggestion').textContent=JSON.stringify({basis:failed.length+' recorded local failures; proposed single worker, no timeout; not a tested optimum',settings:suggestion},null,2)});btn('smartActions','Apply proposal',()=>{if(!suggestion)throw Error('Create a proposal first');applySettings(suggestion)});$('programFile').onchange=async()=>{try{$('program').value=await $('programFile').files[0].text()}catch(e){await log('Settings import error',{error:message(e)})}};btn('programActions','Apply settings JSON',()=>applySettings({...defaults(),...JSON.parse($('program').value)}));btn('programActions','Export settings',()=>saveJSON(Object.fromEntries(settings),'temporary-settings.json'));
-function completeRows(){return allRows().map(r=>structuredClone(r))}function snapshot(errors=false){let rows=activeRows().map(r=>structuredClone(r));const scope=$('scope').value;if(scope==='new')rows=rows.filter(r=>exported.get(r.id)!==r.revision);else if(scope==='current')rows=rows.filter(r=>r.operation===op);else if(scope!=='all')rows=rows.filter(r=>r.operation===scope);if(errors)rows=rows.filter(r=>r.error||r.storageError||(r.status??0)>=400||k.observations.get(r.id)?.diagnostics?.length);return rows}
-async function errorSnapshot(){const rows=snapshot(false),found=[];for(const r of rows){let diagnostic=false;try{const raw=await(await a.blob(r,'any')).text();const x=JSON.parse(raw),stack=[x];while(stack.length){const v=stack.pop();if(v&&typeof v==='object'){if(v.resourceType==='OperationOutcome')diagnostic=true;stack.push(...Object.values(v))}}}catch{}if(r.error||r.storageError||(r.status??0)>=400||diagnostic||r.state!=='complete')found.push(r)}return found}
-function name(s){return (current?.id??'HCooper')+'-'+s}function mark(rows){for(const r of rows)exported.set(r.id,r.revision)}
-function downloadSource(){return $('bodySource').value}
-async function* diskTree(dir,prefix){
- let files;try{files=[];for await(const entry of dir.values())files.push(entry)}catch(e){yield{path:prefix+'/directory-read-error.json',body:[bytes(json({error:message(e),directory:dir.name}))]};return}
- for(const h of files){const path=prefix+'/'+encodeURIComponent(h.name);if(h.kind==='directory'){yield* diskTree(h,path);continue}try{const f=await h.getFile(),b=new Uint8Array(await f.arrayBuffer());yield{path,body:[b]}}catch(e){yield{path:path+'.read-error.json',body:[bytes(json({error:message(e),name:h.name}))]}}}
-}
-async function* fullEntries(rows,source='any'){
- // The standard request/answer archive is always included, even for missing or empty bodies.
- yield* entries(a,rows,source);
- // Supplement it with actual stored data, not just the expected row/chunk index.
- if(source==='any'||source==='memory'){
-  let n=0;for(const [id,chunks] of a.buffers){const root='raw-memory/'+encodeURIComponent(id);yield{path:root+'/index.json',body:[bytes(json({id,indices:Object.keys(chunks)}))]};for(const i of Object.keys(chunks)){try{yield{path:root+'/'+encodeURIComponent(i)+'.chunk',body:[new Uint8Array(chunks[i])]}}catch(e){yield{path:root+'/'+encodeURIComponent(i)+'.read-error.json',body:[bytes(json({error:message(e)}))]}}}n++}
-  yield{path:'raw-memory/inventory.json',body:[bytes(json({bufferRecords:n,rows:[...a.rows.values()],runs:[...a.runs.values()],events:a.events}))]};
- }
- if(source==='any'||source==='database'){
-  if(a.db){try{for await(const e of browserDatabaseEntries(a.db.name,a.db))yield{path:'raw-brave/'+e.path,body:e.body}}catch(e){yield{path:'raw-brave/read-error.json',body:[bytes(json({error:message(e)}))]}}}
-  else yield{path:'raw-brave/unavailable.json',body:[bytes(json({notice:'Database not currently open. Memory export remains available. Reload database or use the raw browser database backup button.'}))]};
- }
- if(source==='any'||source==='disk'){
-  const roots=[...a.folders.values()];if(a.folder)roots.push(a.folder);if(a.db){try{roots.push(...await all(a.db,'folders'))}catch(e){yield{path:'raw-disk/handles-read-error.json',body:[bytes(json({error:message(e)}))]}}}
-  let n=0;for(const root of roots){if(!root||root.kind!=='directory')continue;const prefix='raw-disk/root-'+(++n);try{yield* diskTree(root,prefix)}catch(e){yield{path:prefix+'/read-error.json',body:[bytes(json({error:message(e),folder:root.name}))]}}}
-  yield{path:'raw-disk/inventory.json',body:[bytes(json({roots:n,notice:'Every file under accessible stored or selected roots is included regardless of name; read failures are recorded beside the path.'}))]};
- }
-}
-async function zipDownload(rows,filename,source='any',complete=true){await output(zip(complete?fullEntries(rows,source):entries(a,rows,source)),name(filename),'application/zip',$('stream').checked);mark(rows)}
-async function folderDownload(rows,source='any',complete=true){const d=await showDirectoryPicker({mode:'readwrite'}),sub=await d.getDirectoryHandle(name('export-'+Date.now()),{create:true}),failures=[];for await(const e of (complete?fullEntries(rows,source):entries(a,rows,source))){try{await writeFile(sub,e.path,e.body)}catch(err){const x={path:e.path,error:message(err)};failures.push(x);await log('Folder export file failure',x)}}if(failures.length){const report={failures};try{await writeFile(sub,'folder-write-failures.json',[bytes(json(report))])}catch{saveJSON(report,'folder-write-failures.json')}}mark(rows)}
-
-btn('downloads','Original ZIP — ALL runs / all available data',()=>zipDownload(completeRows(),'all-original.zip'));
-btn('downloads','Original folder — ALL runs',()=>folderDownload(completeRows()));
-btn('downloads','Memory ZIP',()=>zipDownload(completeRows(),'memory.zip','memory'));
-btn('downloads','Brave database ZIP',()=>zipDownload(completeRows(),'database.zip','database'));
-btn('downloads','Disk ZIP',()=>zipDownload(completeRows(),'disk.zip','disk'));
-btn('downloads','Backup selected disk folder — raw files',async()=>{const root=await showDirectoryPicker({mode:'read'});await output(zip(diskTree(root,'disk-originals')),name('raw-disk-folder.zip'),'application/zip',$('stream').checked)});
-btn('downloads','Readable JSON — ALL',()=>output(combined(a,completeRows()),name('all-answers.json'),'application/json',$('stream').checked));
-btn('downloads','Error JSON (optional view)',async()=>output(combined(a,await errorSnapshot(),downloadSource()),name('errors.json'),'application/json',$('stream').checked));
-btn('downloads','PDF — ALL',async()=>saveBlob(await pdf(a,completeRows()),name('all-answers.pdf')));
-btn('downloads','Error PDF (optional view)',async()=>saveBlob(await pdf(a,await errorSnapshot(),downloadSource()),name('errors.pdf')));
-btn('downloads','PDF ZIP — ALL',async()=>{const b=await pdf(a,completeRows());await output(zip([{path:'answers.pdf',body:[new Uint8Array(await b.arrayBuffer())]}]),name('pdf.zip'),'application/zip',$('stream').checked)});
-btn('downloads','Filtered ZIP (optional)',()=>zipDownload(snapshot(),'filtered.zip',downloadSource(),false));
-btn('downloads','Filtered folder (optional)',()=>folderDownload(snapshot(),downloadSource(),false));
-btn('downloads','Filtered JSON (optional)',()=>output(combined(a,snapshot(),downloadSource()),name('filtered.json'),'application/json',$('stream').checked));
-btn('downloads','Filtered PDF (optional)',async()=>saveBlob(await pdf(a,snapshot(),downloadSource()),name('filtered.pdf')));
-btn('downloads','Unicode print',async()=>{const w=window.open('','_blank');if(!w)throw Error('Print popup blocked');const d=w.document;d.body.style.fontFamily='monospace';for(const r of completeRows()){const h=d.createElement('pre');h.style.color='#164f96';h.style.whiteSpace='pre-wrap';h.textContent=`${r.q.path}\nHTTP ${r.status??'none'} ${r.state}\n${JSON.stringify(r)}`;const p=d.createElement('pre');p.style.color='#9c2626';p.style.whiteSpace='pre-wrap';p.style.overflowWrap='anywhere';const missing=[];p.textContent=await(await a.blob(r,'any',missing)).text();if(missing.length)p.textContent+='\nMissing chunks: '+JSON.stringify(missing);d.body.append(h,p)}const history=d.createElement('pre');history.textContent=JSON.stringify(a.events,null,2);d.body.append(history);w.print()});
-btn('downloads','Recover Export — all available',()=>folderDownload(completeRows()));
-btn('downloads','Reload current Brave database',async()=>{await a.reopen();refreshRuns();activity('Database reloaded; existing memory retained')});
-btn('downloads','Save available memory to Brave database',async()=>{await a.reopen();const db=await a.storageDB();for(const run of a.runs.values())try{await put(db,'runs',run.id,run)}catch(e){await a.recordError(null,'Save memory run '+run.id,e)}for(const row of a.rows.values())try{await put(db,'rows',row.id,row)}catch(e){await a.recordError(row,'Save memory row',e)}for(const [id,parts] of a.buffers)for(const index of Object.keys(parts))try{await put(db,'chunks',[id,Number(index)],parts[index])}catch(e){await a.recordError(a.rows.get(id),'Save memory chunk '+index,e)}for(const event of a.events.slice())try{await put(db,'events',event.id,event)}catch(e){event.storageError=message(e)}activity('Memory-to-Brave save attempted; all individual storage errors remain in Activity.')});
-btn('downloads','Show saved browser databases',async()=>{if(!indexedDB.databases)throw Error('Browser does not expose database enumeration');showObject(await indexedDB.databases())});
-async function* browserDatabaseEntries(dbName,existing=null){const db=existing??await new Promise((ok,no)=>{const q=indexedDB.open(dbName);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);q.onupgradeneeded=()=>{q.transaction.abort();no(Error('Database does not exist'))}});const enc=new TextEncoder();try{for(const store of db.objectStoreNames){let pairs;try{pairs=await new Promise((ok,no)=>{const t=db.transaction(store),s=t.objectStore(store),items=[],q=s.openCursor();q.onsuccess=()=>{const c=q.result;if(c){items.push({key:c.key,value:c.value});c.continue()}else ok(items)};q.onerror=()=>no(q.error)})}catch(e){yield{path:encodeURIComponent(store)+'/read-error.json',body:[enc.encode(JSON.stringify({error:message(e)}))]};continue}let n=0;for(const p of pairs){const base=encodeURIComponent(store)+'/'+(++n);const binary=[];async function walk(v){if(v instanceof Blob||v instanceof ArrayBuffer||ArrayBuffer.isView(v)){const b=v instanceof Blob?new Uint8Array(await v.arrayBuffer()):v instanceof ArrayBuffer?new Uint8Array(v):new Uint8Array(v.buffer,v.byteOffset,v.byteLength);const file=base+'/binary-'+binary.length+'.body';binary.push({path:file,body:[b]});return {binaryFile:file,bytes:b.byteLength,type:v.type??v.constructor.name}}if(Array.isArray(v))return Promise.all(v.map(walk));if(v instanceof Date)return {date:v.toISOString()};if(typeof v==='bigint')return {bigint:v.toString()};if(v===undefined)return {type:'undefined'};if(v&&typeof v==='object'){if(v.kind==='file'||v.kind==='directory')return {handleKind:v.kind,name:v.name,notice:'Browser handle is not the file contents; select the original disk folder separately'};if(v instanceof Map)return {map:await Promise.all([...v].map(walk))};if(v instanceof Set)return {set:await Promise.all([...v].map(walk))};const o={};for(const [k,x] of Object.entries(v))o[k]=await walk(x);return o}return v}try{const value=await walk(p.value);yield{path:base+'/record.json',body:[enc.encode(JSON.stringify({key:p.key,value},null,2))]};}catch(e){yield{path:base+'/read-error.json',body:[enc.encode(JSON.stringify({key:p.key,error:message(e)}))]}}for(const b of binary)yield b}}}finally{if(!existing)db.close()}}
-btn('dbActions','Backup existing HCooper browser database (read-only)',async()=>{if(!indexedDB.databases)throw Error('Browser database listing unavailable');const list=(await indexedDB.databases()).map(x=>x.name).filter(Boolean);const sug=list.filter(n=>/cooper/i.test(n));const selected=prompt('Enter exact name of the database to back up (HCooper suggestions first):\nSuggested: '+sug.join(', ')+'\nAll: '+list.join(', '));if(selected===null)return;if(!list.includes(selected))throw Error('Select a listed database name');await output(zip(browserDatabaseEntries(selected)),selected+'-raw-store-backup.zip','application/zip',$('stream').checked)});
-btn('dbActions','Backup all HCooper browser databases — raw stores',async()=>{if(!indexedDB.databases)throw Error('Browser does not expose database enumeration');const names=(await indexedDB.databases()).map(x=>x.name).filter(n=>n&&/cooper/i.test(n));async function* backups(){for(const dbName of names){const prefix=encodeURIComponent(dbName);try{for await(const e of browserDatabaseEntries(dbName,a.db?.name===dbName?a.db:null))yield{path:prefix+'/'+e.path,body:e.body}}catch(e){yield{path:prefix+'/read-error.json',body:[bytes(json({error:message(e)}))]}}}yield{path:'database-list.json',body:[bytes(json({names}))]}}await output(zip(backups()),'HCooper-all-raw-databases.zip','application/zip',$('stream').checked)});
-btn('dbActions','Export Run Support',()=>saveJSON({format:'HCooper-Straight-support',runs:[...a.runs.values()],rows:allRows(),events:a.events},'run-support.json'));btn('dbActions','Export Learning',async()=>{await openKnowledge();saveJSON(k.export(),'learning.json')});btn('dbActions','Import private seed / Learning',async()=>{await openKnowledge();const f=$('seed').files[0];if(!f)throw Error('Select extracted private seed JSON');await k.import(JSON.parse(await f.text()));renderCategories()});btn('dbActions','Import Run Support evidence',async()=>{await openKnowledge();const f=$('support').files[0];if(!f)throw Error('Select support JSON');const x=JSON.parse(await f.text());await k.import({observations:(x.rows??[]).map((r,i)=>({id:'SUPPORT-IMPORT-'+Date.now()+'-'+i,imported:r,question:r.q?.path??r.question?.path}))});activity('Imported support metadata as evidence; original bodies require archive import')});
-$('folder').onchange=()=>folderFiles=[...$('folder').files];$('zip').onchange=()=>zipFile=$('zip').files[0];async function importBodies(source){if(runner.active||processing)throw Error('Finish active operation');const r=await ensure(),rows=[];for await(const x of source){const row=await a.add(r,'import',{path:x.name,method:'GET',source:'Imported original file'});try{if(x.error)throw Error(x.error);row.contentType=x.blob.type;const reader=x.blob.stream().getReader();while(true){const q=await reader.read();if(q.done)break;await a.append(row,q.value)}row.state='complete'}catch(e){row.state=row.bytes?'partial':'not-sent';row.error=message(e)}row.finished=now();row.revision++;await a.save(row);rows.push(row);activity('Imported '+x.name)}await a.log('Original files imported; learning is manual',{run:r.id,rows:rows.map(x=>x.id)})}async function importArchive(file){if(runner.active||processing)throw Error('Finish active operation');const files=[];for await(const x of unzip(file))files.push(x);const mf=files.find(x=>x.name==='manifest.json'&&x.blob);let m=null;try{if(mf)m=JSON.parse(await mf.blob.text())}catch(e){await log('Archive manifest parse error',{error:message(e)})}if(!Array.isArray(m?.rows))return importBodies(files);const run=await ensure(),used=new Set;for(const original of m.rows){const f=files.find(x=>x.name===original.bodyPath&&x.blob);const row=await a.add(run,'import',original.q??{path:original.url??original.bodyPath,method:'GET'});row.importedRecord=original;row.status=original.status;row.statusText=original.statusText;row.url=original.url;row.responseURL=original.responseURL;row.contentType=original.contentType;row.headers=original.headers;row.state=original.state;row.error=original.error;if(f){used.add(f.name);try{const rd=f.blob.stream().getReader();while(true){const q=await rd.read();if(q.done)break;await a.append(row,q.value)}}catch(e){row.error=message(e);row.state='partial'}}else{row.error=(row.error?row.error+'; ':'')+'Archive response file unavailable';row.state='partial'}row.finished=now();await a.save(row)}await importBodies(files.filter(x=>!used.has(x.name)));await a.log('Archive imported with original request metadata preserved',{filename:file.name,originalRows:m.rows.length})}
-btn('importActions','Import selected folder',()=>importBodies(folderFiles.map(f=>({name:f.webkitRelativePath||f.name,blob:f}))));btn('importActions','Import selected ZIP',()=>{if(!zipFile)throw Error('Select a ZIP');return importArchive(zipFile)});btn('importActions','Extract common embedded data',async()=>{const out=[],report=[];const b64=/^[A-Za-z0-9+/_-]{16,}={0,2}$/;for(const r of completeRows()){try{const x=JSON.parse(await(await a.blob(r)).text()),stack=[{v:x,p:'$'}];while(stack.length){const {v,p}=stack.pop();if(!v||typeof v!=='object')continue;const type=v.contentType??v['content-type']??v.mimeType??v.media;if(typeof v.data==='string'&&(typeof type==='string'||v.resourceType==='Binary'||b64.test(v.data.replace(/\s/g,'')))){const entry={id:r.id,path:p,contentType:type??null,length:v.data.length};try{const b=Uint8Array.from(atob(v.data.replace(/\s/g,'').replace(/-/g,'+').replace(/_/g,'/')),x=>x.charCodeAt(0));out.push({path:`${r.id}/embedded-${out.length}.body`,body:[b]});report.push({...entry,extracted:true})}catch(e){report.push({...entry,extracted:false,error:message(e),sample:v.data.slice(0,200)});await log('Embedded payload could not be decoded',{id:r.id,error:message(e)})}}for(const [k2,c] of Object.entries(v))stack.push({v:c,p:p+'.'+k2})}}catch(e){report.push({id:r.id,note:'Not JSON; original response retained',error:message(e)})}}out.push({path:'embedded-report.json',body:[bytes(json(report))]});await output(zip(out),name('embedded.zip'),'application/zip',$('stream').checked)});
-activity('Ready. Memory and all controls are available; browser storage loads independently.');dirty=true;
-void a.reopen().then(()=>{if(!current)current=[...a.runs.values()].at(-1)??null;refreshRuns();dirty=true}).catch(e=>log('Browser storage open failed',{error:message(e)}));
-void c.callback().then(profileDisplay).catch(e=>log('OAuth callback error',{error:message(e)}));
-
+(async()=>{
+ try{
+  await Store.open();
+  const ok=await navigator.storage?.persist?.();$('persist').textContent=ok?' · persistent storage granted':' · persistent storage NOT granted (browser may clear data under pressure)';
+  for(const run of await Store.runs()){S.runs.set(run.id,run);const st=(await Store.atts(run.id)).filter(a=>a.state==='sending'||a.state==='receiving');
+   for(const a of st){a.state='interrupted';a.error='Interrupted before storage completed (browser closed or reloaded)'}if(st.length)await Store.putAtts(st)}
+  const last=[...S.runs.keys()].sort().at(-1);if(last)await loadRun(last);await refreshRuns();
+  await conn.callback();setStatus('Ready')
+ }catch(e){setStatus('Startup error: '+msg(e))}
+ S.dirty=true})();
 </script></body></html>
