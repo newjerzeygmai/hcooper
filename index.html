@@ -43,7 +43,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px ui-monospace,
 <div class="pane"><h3>Input report (every unrecognized or unsent entry)</h3><pre id="issues"></pre></div></section>
 
 <section><h2>3 · Run counters</h2>
-<div class="bar"><label>Run <select id="runSel"></select></label><button id="bDel">Delete run</button><button id="bVerify">Verify storage</button><button id="bRescue">Retry saving unsaved bytes</button></div>
+<div class="bar"><label>Run <select id="runSel"></select></label><button id="bDel">Delete run</button><button id="bVerify">Verify storage</button><button id="bFixLen">Fix length-only "incomplete" records</button><button id="bRescue">Retry saving unsaved bytes</button></div>
 <div id="counts"></div><div id="codes" class="bar"></div></section>
 
 <section><h2>4 · Follow (manual, GET only, from the selected run)</h2>
@@ -228,7 +228,9 @@ async function doAttempt(req){
   clearTimeout(it);S.live.delete(a.key);
   if(w){try{await w.close()}catch(e){a.storageError=(a.storageError?a.storageError+'; ':'')+'File close failed: '+msg(e)}}
   const cl=res.headers.get('content-length');
-  if(a.bodyComplete&&cl!==null&&!res.headers.get('content-encoding')&&Number(cl)!==len){a.bodyComplete=false;a.error=`Expected ${cl} bytes, received ${len}`}
+  if(cl!==null&&Number(cl)!==len){const d=Number(cl);
+   a.lengthNote=`Content-Length ${cl}; bytes delivered to the app ${len}`+(len>d?' (larger: the browser decompressed the response; not an error)':'');
+   if(a.bodyComplete&&len<d-64&&!res.headers.get('content-encoding')){a.bodyComplete=false;a.error=`Expected ${cl} bytes, received ${len}`}}
   a.received=len;
   if(disk){
    if(!a.storageError)try{const f=await (await (await diskDir(run,false)).getFileHandle(a.file)).getFile();
@@ -319,7 +321,7 @@ function statusTable(codes){const all={};for(const k of Object.keys(KNOWN))all[k
  return{all,cls}}
 const isProblem=a=>a.state==='network-failure'||a.state==='interrupted'||a.state==='engine-error'||a.status>=400||a.bodyComplete===false||a.storageError||a.missing;
 const jl=a=>a.map(x=>JSON.stringify(x)).join('\n')+(a.length?'\n':'');
-const attLine=a=>({n:a.n,attempt:a.no,method:a.method||'GET',body:a.body??null,url:a.url??null,state:a.state,sentAt:a.sentAt??null,finished:a.finished??null,status:a.status??null,statusText:a.statusText??null,contentType:a.contentType??null,headers:a.headers??null,receivedBytes:a.received??null,bodyComplete:a.bodyComplete??null,verified:a.verified??null,sha256:a.sha256??null,note:a.note??null,error:a.error??null,storageError:a.storageError??null,file:a.file?(a.bodyComplete?'Original_Responses/':'Incomplete_Responses/')+a.file:null});
+const attLine=a=>({n:a.n,attempt:a.no,method:a.method||'GET',body:a.body??null,url:a.url??null,state:a.state,sentAt:a.sentAt??null,finished:a.finished??null,status:a.status??null,statusText:a.statusText??null,contentType:a.contentType??null,headers:a.headers??null,receivedBytes:a.received??null,bodyComplete:a.bodyComplete??null,verified:a.verified??null,sha256:a.sha256??null,note:a.note??null,lengthNote:a.lengthNote??null,error:a.error??null,storageError:a.storageError??null,file:a.file?(a.bodyComplete?'Original_Responses/':'Incomplete_Responses/')+a.file:null});
 function buildList(kind){
  const atts=S.atts.filter(a=>a.file),pick=kind==='new'?atts.filter(a=>!a.exportedAt):atts,bad=S.atts.filter(isProblem);
  const files=l=>l.map(a=>({name:folderOf(a)+a.file,att:a}));
@@ -364,6 +366,13 @@ async function verifyAll(){
   try{const b=await getBytes(a);if(b.length!==a.received||(a.sha256&&await sha(b)!==a.sha256))throw Error('Size or SHA-256 mismatch');if(a.missing||!a.verified){a.verified=true;delete a.missing;ch.push(a)}ok++}
   catch(e){a.verified=false;a.missing=true;a.storageError=msg(e);ch.push(a);bad++}}
  await Store.putAtts(ch);setStatus(`Storage check: ${ok} verified, ${bad} missing or damaged`)}
+async function fixLengthFlags(){
+ if(S.active)throw Error('Pause or stop the run first');const ch=[];
+ for(const a of S.atts){const m=/^Expected (\d+) bytes, received (\d+)$/.exec(a.error||'');
+  if(!m||a.bodyComplete!==false||a.status===undefined)continue;const d=+m[1],r=+m[2];
+  if(r>=d-64){a.bodyComplete=true;a.lengthNote=`Content-Length ${d}; bytes delivered to the app ${r}`+(r>d?' (larger: the browser decompressed the response; not an error)':'');a.note=(a.note?a.note+'; ':'')+'Re-evaluated: length difference alone is not an incomplete transfer';delete a.error;
+   a.state=a.storageError?'storage-failure':'saved';ch.push(a)}}
+ await Store.putAtts(ch);setStatus(`${ch.length} record(s) re-evaluated as complete`)}
 async function retryRescue(){let ok=0,bad=0;for(const [k,b] of [...S.rescue]){const a=S.atts.find(x=>x.key===k);if(!a||a.storage==='disk')continue;await saveVerify(a,b);if(a.verified){a.state=a.bodyComplete?'saved':'incomplete';ok++}else bad++;await Store.putAtt(a).catch(()=>{})}setStatus(`Unsaved bytes: ${ok} saved and verified, ${bad} still failing`)}
 
 /*PDF*/
@@ -557,6 +566,7 @@ $('ptId').value=localStorage.getItem('MRD-pt')||'';$('ptId').onchange=()=>localS
 $('bStd').onclick=guard(()=>{if(!$('ptId').value.trim())throw Error('Enter the Patient ID first');
  const L=['Patient/{patient}','AllergyIntolerance?patient={patient}','Condition?patient={patient}','Encounter?patient={patient}','Immunization?patient={patient}','MedicationRequest?patient={patient}','Procedure?patient={patient}','DiagnosticReport?patient={patient}','DocumentReference?patient={patient}','Observation?patient={patient}&category=laboratory','Observation?patient={patient}&category=vital-signs'];
  const t=$('input');t.value=(t.value.trim()?t.value.trim()+'\n':'')+L.join('\n')+'\n'});
+$('bFixLen').onclick=guard(fixLengthFlags);
 $('bVerify').onclick=guard(verifyAll);$('bRescue').onclick=guard(retryRescue);
 $('bFolder').onclick=guard(async()=>{if(!window.showDirectoryPicker)throw Error('This browser has the folder API disabled (Brave: brave://flags/#file-system-access-api)');S.dir=await showDirectoryPicker({mode:'readwrite'});setStatus('Disk folder: '+S.dir.name)});
 $('bPrep').onclick=guard(async()=>showIssues(await sources()));
