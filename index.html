@@ -1,6 +1,5 @@
-<!DOCTYPE html>
-<!-- saved from url=(0072)file:///C:/Users/11/Desktop/records%20perpex/apps/index%20NEW%20TRY.html -->
-<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Medical Record Downloader (no request limits)</title>
 <style>
 :root{
@@ -81,9 +80,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px/1.55 ui-monos
 </style></head><body>
 <header><strong>Medical Record Downloader</strong>
 <div class="bar"><button id="bRun">Run</button><button id="bPause">Pause</button><button id="bResume">Resume</button><button id="bRetry">Retry failed</button><button id="bStop">Stop</button>
-<span id="status">Ready</span><span id="persist"> · persistent storage NOT granted (browser may clear data under pressure)</span></div>
+<span id="status"></span><span id="persist"></span></div>
 <div id="topMetrics" role="status" aria-live="polite">
-<span class="topMetric topState">Cooper access <strong id="topConn">Not logged in</strong></span>
+<span class="topMetric topState">Cooper access <strong id="topConn">Checking…</strong></span>
 <span class="topMetric" aria-live="off">Token expires <strong id="topToken">—</strong></span>
 <span class="topMetric topState">Run <strong id="topRun">Ready</strong></span>
 <span class="topMetric">Queued <strong id="topQueued">0</strong></span>
@@ -95,42 +94,38 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px/1.55 ui-monos
 <span class="topMetric topError">5xx <strong id="top5xx">0</strong></span>
 </div></header>
 <main>
-<details open=""><summary>1 · Connection</summary>
-<div class="fields" id="connFields"><label>FHIR base URL<input></label><label>Client ID<input></label><label>Scope<input><select><option value="">Presets (or type your own above)</option><option>openid fhirUser patient/*.rs</option><option>openid fhirUser patient/*.cruds</option><option>openid fhirUser patient/*.*</option><option>openid fhirUser patient/*.read</option><option>openid fhirUser patient/*.write</option><option>openid fhirUser user/*.rs</option><option>openid fhirUser user/*.cruds</option><option>openid fhirUser user/*.*</option><option>openid fhirUser launch/patient patient/*.rs</option><option>openid fhirUser launch/patient patient/*.cruds</option><option>openid fhirUser patient/*.rs offline_access</option><option>openid fhirUser patient/*.cruds offline_access</option><option>openid fhirUser patient/*.* offline_access</option><option>openid fhirUser patient/*.* user/*.* offline_access online_access launch launch/patient profile</option></select></label><label>Authorization endpoint<input></label><label>Token endpoint<input></label><label>Accept (optional)<input></label></div>
-<div class="bar"><button id="bDisc">Discover endpoints</button><button id="bLogin">Login</button><button id="bRenew">Renew</button><button id="bLogout">Logout</button><span id="auth">Not logged in</span></div></details>
+<details open><summary>1 · Connection</summary>
+<div class="fields" id="connFields"></div>
+<div class="bar"><button id="bDisc">Discover endpoints</button><button id="bLogin">Login</button><button id="bRenew">Renew</button><button id="bLogout">Logout</button><span id="auth"></span></div></details>
 
 <section><h2>2 · Requests — exact explicit paths and text bodies</h2>
-<div class="bar"><label>Patient ID (PT) <input id="ptId" style="width:min(560px,90vw)" placeholder="paste the long patient ID once" spellcheck="false" autocomplete="off"></label><label><input id="usePt" type="checkbox"> Fill standalone PT markers in JSON</label><button id="bStd">Add starter searches for this patient</button></div>
+<div class="bar"><label>Patient ID (PT) <input id="ptId" style="width:min(560px,90vw)" placeholder="paste the long patient ID once" spellcheck="false" autocomplete="off"></label><label><input id="usePt" type="checkbox"> Fill standalone PT markers in JSON</label></div>
 <div class="muted" style="font-size:12px">Optional: check the box to replace standalone PT tokens in JSON request values with the Patient ID. Only places you mark PT are filled; no patient filter is added elsewhere. If no Patient ID is entered, JSON is prepared unchanged. Unchecked also leaves JSON unchanged.</div>
-<textarea id="input" placeholder="One request per line.
-GET:  Patient/example   or   Observation?code=1234
-POST:  POST Observation/_search patient=ID&amp;category=laboratory
-PUT/PATCH/DELETE also accepted
-(JSON files: method, path, headers, body)"></textarea>
-<div class="muted" style="font-size:12px">JSON request objects use method/path/url/request/question/headers/accept/body as request controls; purpose/description/label are display labels. Other fields (including id, _id, identifier, _include, _revinclude, _count, and _lastUpdated) are sent as search parameters: in the URL query for explicit paths, or form data for resourceType POST _search. Arrays repeat their key, object values are JSON-stringified, and existing URL query parameters are preserved with duplicates appended.</div>
-<div class="bar"><label>Add files <input type="file" id="files" multiple=""></label><label>Add folder <input type="file" id="dir" multiple="" webkitdirectory=""></label><button id="bClearFiles">Clear loaded files</button><span id="fileInfo"></span></div>
+<textarea id="input" placeholder="Paste JSON directly here (no file needed), or enter one request per line.&#10;GET: Patient/example   or   Observation?code=1234&#10;POST: POST Observation/_search patient=ID&amp;category=laboratory&#10;JSON objects/arrays and multiple JSON documents are accepted."></textarea>
+<div class="muted" style="font-size:12px">JSON request objects use method/path/url/request/question/headers/accept/body as request controls; purpose/description/label are display labels. Other fields (including id, _id, identifier, _include, _revinclude, _count, and _lastUpdated) are sent as search parameters: in the URL query for explicit paths, or form data for resourceType POST _search. Arrays repeat their key, object values are JSON-stringified, and existing URL query parameters are preserved with duplicates appended. If method is omitted it defaults to GET; an explicit invalid method is reported. With resourceType shorthand, id selects Resource/{id}; use parameters.id to send id as a search parameter. Object bodies are sent as JSON; POST string bodies default to form-urlencoded. Set Content-Type in headers when you need another format.</div>
+<div class="bar"><label>Add files <input type="file" id="files" multiple></label><label>Add folder <input type="file" id="dir" multiple webkitdirectory></label><button id="bClearFiles">Clear loaded files only</button><span id="fileInfo"></span></div>
 <div class="bar"><label>Storage <select id="storage"><option value="browser">Browser database</option><option value="disk">Disk folder (streams to file)</option></select></label><button id="bFolder">Choose disk folder</button>
 <label>Parallel <input type="number" id="workers" value="100" min="1" style="width:70px"></label>
 <label>Response wait s (0=off) <input type="number" id="wait" value="0" min="0" style="width:80px"></label>
 <label>Transfer idle s (0=off) <input type="number" id="idle" value="0" min="0" style="width:80px"></label>
-<button id="bPrep">Check input</button></div>
+<button id="bPrep">Check input</button><button id="bClearInput">Clear request input</button><span class="muted">Check input previews; Run submits. Clearing files does not clear this text.</span></div>
 <div class="pane"><h3>Input report (unrecognized or unsent entries)</h3><pre id="issues"></pre><details><summary>Prepared request targets and text bodies</summary><pre id="prepared"></pre></details></div></section>
 
 <section><h2>3 · Run counters</h2>
 <div class="bar"><label>Run <select id="runSel"></select></label><button id="bDel">Delete run</button><button id="bVerify">Verify storage</button><button id="bFixLen">Fix length-only "incomplete" records</button><button id="bRescue">Retry saving unsaved bytes</button></div>
-<div class="pane"><h3>Downloads for selected run</h3><div class="bar" id="dl"><button>Complete run</button><button>Originals only</button><button>Questions only</button><button>Questions and answers</button><button>Errors only</button><button>New records only</button></div>
+<div class="pane"><h3>Downloads for selected run</h3><div class="bar" id="dl"></div>
 <div class="bar"><button id="bPdfR">Review PDF (2xx, incl. partial)</button><button id="bPdfE">Errors PDF</button>
 <label><input type="checkbox" id="stream"> Stream ZIP straight to a file when the browser allows it</label></div></div>
-<div id="counts"><div class="c">Prepared requests<b>0</b></div><div class="c">Not attempted<b>0</b></div><div class="c">Network attempts sent<b>0</b></div><div class="c">In progress<b>0</b></div><div class="c">HTTP responses received<b>0</b></div><div class="c">Body complete (any status)<b>0</b></div><div class="c">Empty bodies<b>0</b></div><div class="c">Saved &amp; verified<b>0</b></div><div class="c">Network failures<b>0</b></div><div class="c">Interrupted<b>0</b></div><div class="c">Incomplete transfers<b>0</b></div><div class="c">Storage failures<b>0</b></div><div class="c">Engine errors<b>0</b></div></div><div id="codes" class="bar"><div class="c" style="opacity: 0.5;">All 2xx<b>0</b></div><div class="c" style="opacity: 0.5;">All 3xx<b>0</b></div><div class="c" style="opacity: 0.5;">All 4xx<b>0</b></div><div class="c" style="opacity: 0.5;">All 5xx<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 200 OK<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 204 No content<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 206 Partial content<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 301 Moved<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 302 Redirect<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 304 Not modified<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 400 Bad request<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 401 Unauthorized<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 403 Forbidden<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 404 Not found<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 405 Method not allowed<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 406 Not acceptable<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 408 Request timeout<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 410 Gone<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 415 Unsupported media<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 422 Unprocessable<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 429 Too many requests<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 500 Server error<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 501 Not implemented<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 502 Bad gateway<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 503 Unavailable<b>0</b></div><div class="c" style="opacity: 0.5;">HTTP 504 Gateway timeout<b>0</b></div></div></section>
+<div id="counts"></div><div id="codes" class="bar"></div></section>
 
 <section><h2>4 · Follow (manual, GET only, from the selected run)</h2>
 <div class="bar"><button id="bInv">Scan originals / inventory</button><button id="bInvSave">Download inventory.json</button>
-<label>Inventory runs (optional)<select id="invRuns" multiple="" size="2"></select></label><button id="fLinks">Follow links</button><button id="fAtt">Attachments</button><button id="fPic">Pictures</button><button id="fOutside">Outside URLs</button>
+<label>Inventory runs (optional)<select id="invRuns" multiple size="2"></select></label><button id="fLinks">Follow links</button><button id="fAtt">Attachments</button><button id="fPic">Pictures</button><button id="fOutside">Outside URLs</button>
 <label>Follow results <select id="followDestination"><option value="append">Add to selected run</option><option value="separate">Create a separate run</option></select></label>
 <span>Continuation pages within the configured endpoint are collected automatically. Use Outside URLs for provider links that need manual review.</span></div>
 <div class="muted" style="font-size:12px">Choose where each Follow, Attachments, Pictures, or Outside URL download goes before starting it.</div>
 <pre id="invInfo" style="max-height:12vh"></pre>
-<div id="outsidePanel" class="pane" hidden=""><h3>Outside URLs — review after a run</h3>
+<div id="outsidePanel" class="pane" hidden><h3>Outside URLs — review after a run</h3>
 <p>These links came from saved responses. Open one in a new tab, or select individual links to request and save without rerunning the original search. The app does not send Cooper login credentials with these requests.</p>
 <div class="bar"><button id="bOutsideSave">Request and save selected links</button><span id="outsideSummary"></span></div>
 <div id="outsideItems" style="max-height:38vh;overflow:auto;overflow-wrap:anywhere"></div></div></section>
@@ -138,8 +133,8 @@ PUT/PATCH/DELETE also accepted
 <section><h2>5 · Viewer</h2>
 <div class="bar"><label>Show <select id="filter"><option value="all">All</option><option value="problems">Errors / incomplete</option></select></label>
 <label>Search <input id="search" placeholder="path or status"></label>
-<button id="bPrev">◀</button><span id="pageInfo">page 1/1 · 0 entries</span><button id="bNext">▶</button>
-<label><input type="checkbox" id="follow" checked=""> Follow latest</label></div>
+<button id="bPrev">◀</button><span id="pageInfo"></span><button id="bNext">▶</button>
+<label><input type="checkbox" id="follow" checked> Follow latest</label></div>
 <div id="list"></div>
 <div class="pane"><h3>APP QUESTION — sent to Cooper</h3><pre id="qTop"></pre></div>
 <div class="pane"><h3>COOPER RESPONSE — original</h3><div class="bar"><button id="bCopy">Copy full text</button><button id="bSave">Save original (verified)</button></div><pre id="aBot"></pre></div></section>
@@ -276,8 +271,8 @@ function parseSource(name,text){
   const hasDirectTarget=['path','url','request','question'].some(k=>typeof x[k]==='string')||typeof x.resourceType==='string'||['metadata','patient-read','baseline'].includes(x.kind);
   const nestedContainers=CONT.filter(k=>Object.prototype.hasOwnProperty.call(x,k));
   if(hasDirectTarget&&nestedContainers.length){issue(f,'A request target and nested request container are mixed in one entry. Separate them into distinct entries; nothing from this entry was sent',x);return 0}
-  const method=String(x.method||'GET').toUpperCase();
-  if(!METHODS.test(method)){issue(f,'Unknown method not sent: '+x.method,x);return 0}
+  const hasMethod=Object.prototype.hasOwnProperty.call(x,'method'),method=hasMethod?String(x.method).toUpperCase():'GET';
+  if(!METHODS.test(method)){issue(f,'Unknown method not sent: '+(hasMethod?JSON.stringify(x.method):''),x);return 0}
   let headers;try{headers=hdrs(x.headers)}catch(e){issue(f,msg(e),x);return 0}
   if(x.accept&&!Object.keys(headers||{}).some(k=>k.toLowerCase()==='accept')){headers={...(headers||{}),Accept:String(x.accept)}}
   let body=x.body,bodyMode='literal';
@@ -872,9 +867,7 @@ $('bInvSave').onclick=guard(async()=>{const inv=S.inv||await scanRun();saveBlob(
 for(const [id,k] of [['fLinks','links'],['fAtt','attachments'],['fPic','pictures']])$(id).onclick=guard(()=>followKind(k));
 $('bPdfR').onclick=guard(()=>makeReports(['review']));$('bPdfE').onclick=guard(()=>makeReports(['errors']));
 $('ptId').value=localStorage.getItem('MRD-pt')||'';$('ptId').onchange=()=>localStorage.setItem('MRD-pt',$('ptId').value.trim());
-$('bStd').onclick=guard(()=>{if(!$('ptId').value.trim())throw Error('Enter the Patient ID first');
- const P=$('ptId').value.trim();const L=['Patient/{patient}','Patient/{patient}/$summary','AllergyIntolerance?patient={patient}','Condition?patient={patient}','Encounter?patient={patient}','Immunization?patient={patient}','MedicationRequest?patient={patient}','Procedure?patient={patient}','DiagnosticReport?patient={patient}','DocumentReference?patient={patient}','Observation?patient={patient}','Observation?patient={patient}&category=laboratory','Observation?patient={patient}&category=vital-signs','Account','AdverseEvent?subject={patient}','Appointment?patient={patient}','Binary','BodyStructure?patient={patient}','CarePlan?patient={patient}','CareTeam?patient={patient}','Claim','Communication?patient={patient}','ConceptMap','Consent?patient={patient}','Contract','Coverage?patient={patient}','Device?patient={patient}','DeviceRequest?patient={patient}','DeviceUseStatement?patient={patient}','Endpoint','EpisodeOfCare?patient={patient}','ExplanationOfBenefit?patient={patient}','FamilyMemberHistory?patient={patient}','Flag?patient={patient}','Goal?patient={patient}','Group','ImagingStudy?patient={patient}','ImmunizationRecommendation?patient={patient}','List?patient={patient}','Location','Measure','MeasureReport?patient={patient}','Media','Medication','MedicationAdministration?patient={patient}','MedicationDispense?patient={patient}','NutritionOrder?patient={patient}','Organization','Practitioner','PractitionerRole','Provenance','Questionnaire','QuestionnaireResponse?patient={patient}','RelatedPerson?patient={patient}','RequestGroup','ResearchStudy','ResearchSubject?patient={patient}','ServiceRequest?patient={patient}','Specimen','Substance','Task?patient={patient}','ValueSet'];
- const t=$('input');t.value=(t.value.trim()?t.value.trim()+'\n':'')+L.map(s=>s.replace(/\{patient\}/g,encodeURIComponent(P))).join('\n')+'\n'});
+$('bClearInput').onclick=guard(async()=>{$('input').value='';showIssues(await sources());setStatus('Request input cleared; loaded files remain')});
 $('bFixLen').onclick=guard(fixLengthFlags);
 $('bVerify').onclick=guard(verifyAll);$('bRescue').onclick=guard(retryRescue);
 $('bFolder').onclick=guard(async()=>{if(!window.showDirectoryPicker)throw Error('This browser has the folder API disabled (Brave: brave://flags/#file-system-access-api)');S.dir=await showDirectoryPicker({mode:'readwrite'});setStatus('Disk folder: '+S.dir.name)});
