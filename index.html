@@ -5,7 +5,7 @@
 :root{
  color-scheme:light;
  font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
- --bg:#eaf4fb;--surface:#f8fcff;--surface-muted:#edf6fc;--text:#183247;--muted:#607586;
+ --bg:#eaf4fb;--surface:#f8fcff;--surface-muted:#edf6fc;--text:#000;--muted:#000;
  --line:#cbdfea;--line-strong:#afc8d8;--primary:#087f83;--primary-hover:#06686c;
  --primary-soft:#e1f1fb;--danger:#b43e48;--danger-soft:#fff0f0;--success:#14734d;
  --shadow:0 8px 24px rgba(28,66,84,.07);--focus:0 0 0 3px rgba(8,127,131,.2)
@@ -13,18 +13,20 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text)}
 header{position:sticky;top:0;z-index:2;background:rgba(248,252,255,.97);border-bottom:1px solid var(--line);padding:12px max(16px,calc((100vw - 1360px)/2));box-shadow:0 3px 14px rgba(28,66,84,.06);backdrop-filter:blur(12px)}
-header>strong{display:block;font-size:18px;line-height:1.2;letter-spacing:-.02em;color:#123b51}
+header>strong{display:block;font-size:18px;line-height:1.2;letter-spacing:-.02em;color:var(--text)}
 main{max-width:1400px;margin:auto;padding:18px 20px 36px}
 section,details{border:1px solid var(--line);border-radius:14px;margin:12px 0;padding:16px;background:var(--surface);box-shadow:var(--shadow)}
-summary{cursor:pointer;font-weight:750;color:#164e63;list-style:none}
+summary{cursor:pointer;font-weight:750;color:var(--text);list-style:none}
 summary::-webkit-details-marker{display:none}
-summary:after{content:"＋";float:right;color:var(--primary);font-size:16px;line-height:1}
+summary:after{content:"＋";float:right;color:var(--text);font-size:16px;line-height:1}
 details[open]>summary:after{content:"−"}
-h2{font-size:16px;line-height:1.3;margin:0 0 12px;color:#164e63}
+h2{font-size:16px;line-height:1.3;margin:0 0 12px;color:var(--text)}
+a{color:var(--text)}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:14px 0}
 label{display:grid;gap:5px;min-width:0;max-width:100%;color:var(--muted);font-size:12px;font-weight:650}
 button,input,select,textarea{font:inherit;color:var(--text)}
+input::placeholder,textarea::placeholder{color:var(--text);opacity:1}
 button,input,select{min-height:36px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);padding:7px 10px}
 input,select,textarea{min-width:0;max-width:100%}
 .fields input,.fields select{width:100%}
@@ -32,9 +34,9 @@ button{cursor:pointer;font-weight:650;transition:background .15s,border-color .1
 button:hover{background:var(--primary-soft);border-color:#78b9b8}
 button:active{transform:translateY(1px)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;box-shadow:var(--focus);border-color:var(--primary)}
-#bRun{background:var(--primary);border-color:var(--primary);color:#fff}
-#bRun:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
-#bStop{color:var(--danger);border-color:#e8b8bc}
+#bRun{background:#bce3e1;border-color:var(--primary);color:var(--text)}
+#bRun:hover{background:#a2d6d3;border-color:var(--primary-hover)}
+#bStop{color:var(--text);border-color:#e8b8bc}
 textarea{width:100%;min-height:130px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-muted);padding:12px;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical}
 input[type=checkbox]{accent-color:var(--primary)}
 input[type=file]{max-width:100%;background:var(--surface-muted)}
@@ -45,29 +47,18 @@ input[type=file]{max-width:100%;background:var(--surface-muted)}
 #list{max-height:32vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface-muted);font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
 .row{padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row:hover{background:var(--primary-soft)}
-.row.sel{background:#d8ecf8;color:#123b51}
-.bad{color:var(--danger)}.ok{color:var(--success)}
+.row.sel{background:#d8ecf8;color:var(--text)}
 .pane{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:10px;background:var(--surface-muted)}
-.pane h3{margin:0 0 8px;font-size:13px;font-weight:800;letter-spacing:.035em;color:#28576c}
+.pane h3{margin:0 0 8px;font-size:13px;font-weight:800;letter-spacing:.035em;color:var(--text)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;max-height:36vh;overflow:auto;color:var(--text)}
-#issues{max-height:18vh;color:var(--danger)}
+#issues{max-height:18vh;color:var(--text)}
 #status,#persist{font-size:12px;color:var(--muted)}
-#auth{font-size:12px;font-weight:700;color:var(--primary)}
+#auth{font-size:12px;font-weight:700;color:var(--text)}
 #topMetrics{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:11px;color:var(--muted)}
 #topMetrics .topMetric{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface-muted);white-space:nowrap}
 #topMetrics strong{font-size:11px;font-variant-numeric:tabular-nums;color:var(--text)}
-#topMetrics .topState strong{color:var(--primary)}
-#topMetrics .topError strong{color:var(--danger)}
+#topMetrics .topState strong{color:var(--text)}
 .muted{color:var(--muted)}
-@media(prefers-color-scheme:dark){
- :root{color-scheme:dark;--bg:#101c26;--surface:#182733;--surface-muted:#14222c;--text:#e2edf2;--muted:#a3b7c3;--line:#2c414e;--line-strong:#3c5664;--primary:#50c4bd;--primary-hover:#69d5cd;--primary-soft:#1d3b40;--danger:#ff8f98;--danger-soft:#3c252a;--success:#72d4a9;--shadow:0 8px 24px rgba(0,0,0,.18);--focus:0 0 0 3px rgba(80,196,189,.22)}
- header{background:rgba(20,34,44,.96)}
- header>strong{color:#d7f0f0}
- h2,summary,.pane h3{color:#a7d6d5}
- #bRun{color:#102a31}
- #bStop{border-color:#70434a}
- .row.sel{background:#24454a;color:#e4f6f3}
-}
 @media(max-width:640px){
  header{padding:10px 12px}
  header>strong{font-size:16px}
@@ -79,7 +70,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px/1.55 ui-monos
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
 </style></head><body>
 <header><strong>Medical Record Downloader</strong>
-<div class="bar"><button id="bRun">Run</button><button id="bPause">Pause</button><button id="bResume">Resume</button><button id="bRetry">Retry failed</button><button id="bStop">Stop</button>
+<div class="bar"><button id="bRun">Run</button><button id="bPause">Pause</button><button id="bResume">Resume</button><button id="bStop">Stop</button>
 <span id="status"></span><span id="persist"></span></div>
 <div id="topMetrics" role="status" aria-live="polite">
 <span class="topMetric topState">Cooper access <strong id="topConn">Checking…</strong></span>
@@ -88,51 +79,52 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px/1.55 ui-monos
 <span class="topMetric">Queued <strong id="topQueued">0</strong></span>
 <span class="topMetric">Sending <strong id="topSending">0</strong></span>
 <span class="topMetric">Sent <strong id="topSent">0</strong></span>
-<span class="topMetric">2xx <strong id="top2xx">0</strong></span>
-<span class="topMetric">3xx <strong id="top3xx">0</strong></span>
-<span class="topMetric topError">4xx <strong id="top4xx">0</strong></span>
-<span class="topMetric topError">5xx <strong id="top5xx">0</strong></span>
 </div></header>
 <main>
 <details open><summary>1 · Connection</summary>
 <div class="fields" id="connFields"></div>
-<div class="bar"><button id="bDisc">Discover endpoints</button><button id="bLogin">Login</button><button id="bRenew">Renew</button><button id="bLogout">Logout</button><span id="auth"></span></div></details>
+<div class="bar"><button id="bDisc">Discover endpoints</button><button id="bLogin">Login</button><button id="bLogout">Logout</button><span id="auth"></span></div>
+<div class="muted">Token renewal is disabled. Log in manually when a new token is needed. The countdown uses the lifetime supplied by the token endpoint, measured locally from receipt.</div></details>
 
 <section><h2>2 · Requests — exact explicit paths and text bodies</h2>
 <div class="bar"><label>Patient ID (PT) <input id="ptId" style="width:min(560px,90vw)" placeholder="paste the long patient ID once" spellcheck="false" autocomplete="off"></label><label><input id="usePt" type="checkbox"> Fill standalone PT markers in JSON</label></div>
-<div class="muted" style="font-size:12px">Optional: check the box to replace standalone PT tokens in JSON request values with the Patient ID. Only places you mark PT are filled; no patient filter is added elsewhere. If no Patient ID is entered, JSON is prepared unchanged. Unchecked also leaves JSON unchanged.</div>
-<textarea id="input" placeholder="Paste JSON directly here (no file needed), or enter one request per line.&#10;GET: Patient/example   or   Observation?code=1234&#10;POST: POST Observation/_search patient=ID&amp;category=laboratory&#10;JSON objects/arrays and multiple JSON documents are accepted."></textarea>
-<div class="muted" style="font-size:12px">JSON request objects use method/path/url/request/question/headers/accept/body as request controls; purpose/description/label are display labels. Other fields (including id, _id, identifier, _include, _revinclude, _count, and _lastUpdated) are sent as search parameters: in the URL query for explicit paths, or form data for resourceType POST _search. Arrays repeat their key, object values are JSON-stringified, and existing URL query parameters are preserved with duplicates appended. If method is omitted it defaults to GET; an explicit invalid method is reported. With resourceType shorthand, id selects Resource/{id}; use parameters.id to send id as a search parameter. Object bodies are sent as JSON; POST string bodies default to form-urlencoded. Set Content-Type in headers when you need another format.</div>
+<textarea id="input" placeholder="Enter requests or JSON"></textarea>
 <div class="bar"><label>Add files <input type="file" id="files" multiple></label><label>Add folder <input type="file" id="dir" multiple webkitdirectory></label><button id="bClearFiles">Clear loaded files only</button><span id="fileInfo"></span></div>
 <div class="bar"><label>Storage <select id="storage"><option value="browser">Browser database</option><option value="disk">Disk folder (streams to file)</option></select></label><button id="bFolder">Choose disk folder</button>
 <label>Parallel <input type="number" id="workers" value="100" min="1" style="width:70px"></label>
-<label>Response wait s (0=off) <input type="number" id="wait" value="0" min="0" style="width:80px"></label>
-<label>Transfer idle s (0=off) <input type="number" id="idle" value="0" min="0" style="width:80px"></label>
 <button id="bPrep">Check input</button><button id="bClearInput">Clear request input</button><span class="muted">Check input previews; Run submits. Clearing files does not clear this text.</span></div>
 <div class="pane"><h3>Input report (unrecognized or unsent entries)</h3><pre id="issues"></pre><details><summary>Prepared request targets and text bodies</summary><pre id="prepared"></pre></details></div></section>
 
 <section><h2>3 · Run counters</h2>
 <div class="bar"><label>Run <select id="runSel"></select></label><button id="bDel">Delete run</button><button id="bVerify">Verify storage</button><button id="bFixLen">Fix length-only "incomplete" records</button><button id="bRescue">Retry saving unsaved bytes</button></div>
 <div class="pane"><h3>Downloads for selected run</h3><div class="bar" id="dl"></div>
-<div class="bar"><button id="bPdfR">Review PDF (2xx, incl. partial)</button><button id="bPdfE">Errors PDF</button>
-<label><input type="checkbox" id="stream"> Stream ZIP straight to a file when the browser allows it</label></div></div>
+<div class="bar"><button id="bPdfR">Medical records PDF</button>
+<label><input type="checkbox" id="stream"> Stream ZIP straight to a file when the browser allows it</label></div>
+<div class="muted">Record downloads omit HTTP errors and FHIR JSON/XML OperationOutcome resources. Messages in other successful response formats cannot reliably be distinguished from records. The run summary contains counts; original responses remain available in the local viewer. Modified record copies may not match the original signatures or counts.</div></div>
 <div id="counts"></div><div id="codes" class="bar"></div></section>
 
 <section><h2>4 · Follow (manual, GET only, from the selected run)</h2>
 <div class="bar"><button id="bInv">Scan originals / inventory</button><button id="bInvSave">Download inventory.json</button>
-<label>Inventory runs (optional)<select id="invRuns" multiple size="2"></select></label><button id="fLinks">Follow links</button><button id="fAtt">Attachments</button><button id="fPic">Pictures</button><button id="fOutside">Outside URLs</button>
+<label>Inventory runs (optional)<select id="invRuns" multiple size="2"></select></label><button id="fPages">Continuation pages</button><button id="fLinks">Follow links</button><button id="fAtt">Attachments</button><button id="fPic">Pictures</button><button id="fPicFollow">Follow picture links</button><button id="fOutside">Outside URLs</button>
 <label>Follow results <select id="followDestination"><option value="append">Add to selected run</option><option value="separate">Create a separate run</option></select></label>
-<span>Continuation pages within the configured endpoint are collected automatically. Use Outside URLs for provider links that need manual review.</span></div>
-<div class="muted" style="font-size:12px">Choose where each Follow, Attachments, Pictures, or Outside URL download goes before starting it.</div>
+<span>Same-HTTPS-origin continuation pages are followed automatically. Other links are available for manual review.</span></div>
+<div class="muted" style="font-size:12px">Pictures lists occurrences from stored responses without requests. Choose where each Follow, Attachments, Follow picture links, or Outside URL download goes before starting it.</div>
+<div class="pane"><h3>Continuation page activity</h3><pre id="pageActivity">No continuation requests yet.</pre></div>
 <pre id="invInfo" style="max-height:12vh"></pre>
+<div id="pagesPanel" class="pane" hidden><h3>Continuation pages — manual selection</h3>
+<p>Each discovered link is listed, including repeats. Continuation requests do not forward custom headers. Requests to another origin or over HTTP do not include the Cooper token.</p>
+<div class="bar"><button id="bPagesSave">Request selected pages</button><span id="pagesSummary"></span></div>
+<div id="pagesItems" style="max-height:38vh;overflow:auto;overflow-wrap:anywhere"></div></div>
+<div id="picturePanel" class="pane" hidden><h3>Pictures in stored responses</h3>
+<p>Discovered occurrences include repeated links and embedded pictures. Only locally stored pictures can be previewed; links are not requested here. Use Outside URLs for manual review.</p>
+<div id="pictureSummary"></div><div id="pictureItems" style="max-height:50vh;overflow:auto;overflow-wrap:anywhere"></div></div>
 <div id="outsidePanel" class="pane" hidden><h3>Outside URLs — review after a run</h3>
 <p>These links came from saved responses. Open one in a new tab, or select individual links to request and save without rerunning the original search. The app does not send Cooper login credentials with these requests.</p>
 <div class="bar"><button id="bOutsideSave">Request and save selected links</button><span id="outsideSummary"></span></div>
 <div id="outsideItems" style="max-height:38vh;overflow:auto;overflow-wrap:anywhere"></div></div></section>
 
 <section><h2>5 · Viewer</h2>
-<div class="bar"><label>Show <select id="filter"><option value="all">All</option><option value="problems">Errors / incomplete</option></select></label>
-<label>Search <input id="search" placeholder="path or status"></label>
+<div class="bar"><label>Search <input id="search" placeholder="path or status"></label>
 <button id="bPrev">◀</button><span id="pageInfo"></span><button id="bNext">▶</button>
 <label><input type="checkbox" id="follow" checked> Follow latest</label></div>
 <div id="list"></div>
@@ -168,10 +160,10 @@ function exactRequestURL(raw,base){
  const after=start.slice(authority[0].length),target=after.startsWith('/')?after:'/'+after,u=new URL(start);
  return u.href;
 }
-/* ============ CONNECTION: login, authorization, renewal. One fetch per call, no hidden retries. ============ */
+/* ============ CONNECTION: manual login and authorization. ============ */
 const conn={
  p:{base:'https://epicproxy.et0578.epichosted.com/FHIRProxy/api/FHIR/R4',client:'29cf1ed3-66d6-41b0-a8b1-7c37567c1631',scope:'openid fhirUser patient/*.rs',authorization:'',tokenEndpoint:'',accept:'*/*'},
- tok:null,exp:0,busy:null,
+ tok:null,exp:null,
  load(){try{Object.assign(this.p,JSON.parse(localStorage.getItem('MRD-profile')||'{}'));const t=JSON.parse(sessionStorage.getItem('MRD-token')||'null');if(t){this.tok=t.tok;this.exp=t.exp}}catch(e){this.loadError=msg(e)}},
  save(){localStorage.setItem('MRD-profile',JSON.stringify(this.p))},
  keep(){sessionStorage.setItem('MRD-token',JSON.stringify({tok:this.tok,exp:this.exp}))},
@@ -204,22 +196,19 @@ const conn={
   const r=await fetch(this.p.tokenEndpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)});
   if(!r.ok)throw Error('Token endpoint HTTP '+r.status);
   const t=await r.json();if(!t.access_token)throw Error('No access token returned');
-  this.tok={...this.tok,...t};this.exp=Date.now()+Number(t.expires_in||3600)*1000;this.keep()},
- renew(){
-  if(this.busy)return this.busy;
-  if(!this.tok?.refresh_token)return Promise.reject(Error('No refresh token; log in again'));
-  this.busy=this.exchange({grant_type:'refresh_token',refresh_token:this.tok.refresh_token,client_id:this.p.client}).finally(()=>this.busy=null);return this.busy},
- async fresh(){if(this.tok?.refresh_token&&Date.now()>this.exp-60000)await this.renew()},
- logout(){this.tok=null;this.exp=0;sessionStorage.removeItem('MRD-token')},
+  const received=Date.now(),lifetime=t.expires_in==null||t.expires_in===''?NaN:Number(t.expires_in);
+  this.tok={...t};delete this.tok.refresh_token;
+  this.exp=Number.isFinite(lifetime)&&lifetime>=0?received+lifetime*1000:null;this.keep()},
+ logout(){this.tok=null;this.exp=null;sessionStorage.removeItem('MRD-token')},
  headers(url,r){const h=new Headers();
   if(this.tok?.access_token&&new URL(url).origin===new URL(this.p.base).origin)h.set('Authorization','Bearer '+this.tok.access_token);
   const ac=r.accept||this.p.accept;if(ac)h.set('Accept',ac);
-  const m=(r.method||'GET').toUpperCase(),hasBody=r.body!==undefined&&r.body!==null&&m!=='GET'&&m!=='HEAD';
+  const m=(r.method??'GET').toUpperCase(),hasBody=r.body!==undefined&&r.body!==null;
   if(hasBody)h.set('Content-Type',m==='POST'?'application/x-www-form-urlencoded':'application/fhir+json');
   for(const [k,v] of Object.entries(r.headers||{}))h.set(k,v);
   return h},
- send(url,signal,r){if(r.outsideReview)return fetch(url,{method:'GET',credentials:'omit',referrerPolicy:'no-referrer',signal,cache:'no-store'});const m=(r.method||'GET').toUpperCase(),hasBody=r.body!==undefined&&r.body!==null&&m!=='GET'&&m!=='HEAD';return fetch(url,{method:m,headers:this.headers(url,r),body:hasBody?r.body:undefined,signal,cache:'no-store'})},
- state(){return this.tok?('Authorized · token '+(Date.now()<this.exp?'valid':'expired')+(this.tok.refresh_token?' · renewable':' · no refresh token')):'Not logged in'}
+ send(url,signal,r){if(r.outsideReview)return fetch(url,{method:'GET',credentials:'omit',referrerPolicy:'no-referrer',signal,cache:'no-store'});const m=(r.method??'GET').toUpperCase(),hasBody=r.body!==undefined&&r.body!==null;return fetch(url,{method:m,headers:this.headers(url,r),body:hasBody?r.body:undefined,signal,cache:'no-store'})},
+ state(){return !this.tok?.access_token?'Not logged in':!Number.isFinite(this.exp)?'Token present · expiration unknown':Date.now()<this.exp?'Token present · manual login only':'Token expired · log in manually'}
 };
 
 /* ============ INPUT PARSER: every entry is either a request or a reported issue ============ */
@@ -228,14 +217,19 @@ function splitJson(t){const out=[];let i=0;while(i<t.length){while(i<t.length&&/
 function parseSource(name,text){
  const reqs=[],issues=[];
  const issue=(field,problem,input)=>issues.push({source:name,field,problem,input:(typeof input==='string'?input:JSON.stringify(input)||'')});
- const METHODS=/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/i;
+ const STANDARD_METHOD=/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/i;
  const queryValue=v=>v!==null&&typeof v==='object'?JSON.stringify(v):String(v);
  const valuePairs=(k,v)=>(Array.isArray(v)?v:[v]).map(a=>[k,queryValue(a)]);
- const objectPairs=o=>o&&typeof o==='object'&&!Array.isArray(o)?Object.entries(o).flatMap(([k,v])=>valuePairs(k,v)):o==null?[]:valuePairs('parameters',o);
+ const objectPairs=(o,key='parameters')=>{
+  if(o==null)return[];
+  if(Array.isArray(o)&&o.every(v=>Array.isArray(v)&&v.length===2||v&&typeof v==='object'&&!Array.isArray(v)&&typeof v.name==='string'&&Object.prototype.hasOwnProperty.call(v,'value')))
+   return o.flatMap(v=>Array.isArray(v)?valuePairs(String(v[0]),v[1]):valuePairs(v.name,v.value));
+  return typeof o==='object'&&!Array.isArray(o)?Object.entries(o).flatMap(([k,v])=>valuePairs(k,v)):valuePairs(key,o)};
  const requestControls=new Set(['method','path','url','request','question','headers','accept','body','purpose','description','label','steps','requests','questions','queries','instructions','plans','modules']);
  const searchPairs=(x,routeFields=[])=>[
   ...objectPairs(x.parameters),
-  ...Object.entries(x).filter(([k])=>!requestControls.has(k)&&k!=='parameters'&&!routeFields.includes(k)).flatMap(([k,v])=>valuePairs(k,v))
+  ...(x.options&&typeof x.options==='object'?objectPairs(x.options,'options'):[]),
+  ...Object.entries(x).filter(([k,v])=>!requestControls.has(k)&&k!=='parameters'&&!(k==='options'&&v&&typeof v==='object')&&!routeFields.includes(k)).flatMap(([k,v])=>valuePairs(k,v))
  ];
  const appendQuery=(path,pairs)=>{
   if(!pairs.length)return path;
@@ -257,23 +251,27 @@ function parseSource(name,text){
   const o={};for(const [k,v] of entries)o[String(k)]=String(v);
   return Object.keys(o).length?o:undefined};
  const push=(method,path,body,headers,field)=>{const enteredPath=String(path);path=enteredPath.trim();if(!path){issue(field,'Empty request path was not sent',enteredPath);return 0;}
-  if(body!==undefined&&body!==null&&/^(GET|HEAD)$/i.test(method)){issue(field,method+' cannot send a body in this browser; nothing was dropped or sent',{path,body});return 0}
   const r={path,enteredPath,method:method.toUpperCase(),source:name,field};if(body!==undefined&&body!==null)r.body=body;if(headers)r.headers=headers;reqs.push(r);return 1};
- const add=(p,field,body,headers)=>{p=String(p).trim();if(!p){issue(field,'Empty request was not sent',p);return 0;}const m=p.match(/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)[ \t]+([\s\S]+)$/i);
-  if(!m)return push('GET',p,body,headers,field);
-  const method=m[1].toUpperCase(),rest=m[2];if(body!==undefined||/^(GET|HEAD|DELETE|OPTIONS)$/.test(method))return push(method,rest,body,headers,field);
-  const sp=rest.search(/[ \t]/);return sp<0?push(method,rest,undefined,headers,field):push(method,rest.slice(0,sp),rest.slice(sp+1),headers,field)};
+ const target=(p,body)=>{p=String(p).trim();const m=p.match(/^([!#$%&'*+.^_`|~0-9A-Za-z-]+)[ \t]+([\s\S]+)$/);
+  if(!m||!STANDARD_METHOD.test(m[1])&&m[1]!==m[1].toUpperCase())return{method:'GET',path:p,body,explicit:false};
+  const method=m[1].toUpperCase(),rest=m[2];if(body!==undefined||/^(GET|HEAD|DELETE|OPTIONS)$/.test(method))return{method,path:rest,body,explicit:true};
+  const sp=rest.search(/[ \t]/);return sp<0?{method,path:rest,body,explicit:true}:{method,path:rest.slice(0,sp),body:rest.slice(sp+1),explicit:true}};
+ const searchRequest=(method,path,body,headers,field,pairs)=>{
+  const contentType=Object.entries(headers||{}).find(([k])=>k.toLowerCase()==='content-type')?.[1];
+  if(method==='POST'&&/(?:^|\/)_search(?:[?#]|$)/i.test(path)&&pairs.length&&(!contentType||/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(contentType.trim()))){
+   const encoded=new URLSearchParams(pairs).toString();body=body==null||body===''?encoded:String(body)+(String(body).endsWith('&')?'':'&')+encoded;
+  }else path=appendQuery(path,pairs);
+  return push(method,path,body,headers,field)};
+ const add=(p,field,body,headers)=>{const r=target(p,body);return push(r.method,r.path,r.body,headers,field)};
  const CONT=['steps','requests','questions','queries','instructions','plans','modules'];
  const walk=(x,f)=>{
   if(typeof x==='string')return add(x,f);
   if(Array.isArray(x)){let n=0;x.forEach((v,i)=>n+=walk(v,`${f}[${i}]`));return n}
   if(x===null||typeof x!=='object'){issue(f,'Unsupported value',String(x));return 0}
-  const hasDirectTarget=['path','url','request','question'].some(k=>typeof x[k]==='string')||typeof x.resourceType==='string'||['metadata','patient-read','baseline'].includes(x.kind);
-  const nestedContainers=CONT.filter(k=>Object.prototype.hasOwnProperty.call(x,k));
-  if(hasDirectTarget&&nestedContainers.length){issue(f,'A request target and nested request container are mixed in one entry. Separate them into distinct entries; nothing from this entry was sent',x);return 0}
-  const hasMethod=Object.prototype.hasOwnProperty.call(x,'method'),method=hasMethod?String(x.method).toUpperCase():'GET';
-  if(!METHODS.test(method)){issue(f,'Unknown method not sent: '+(hasMethod?JSON.stringify(x.method):''),x);return 0}
-  let headers;try{headers=hdrs(x.headers)}catch(e){issue(f,msg(e),x);return 0}
+  const nested=()=>Object.entries(x).reduce((n,[k,v])=>n+(CONT.includes(k)?walk(v,f+'.'+k):0),0);
+  const hasMethod=Object.prototype.hasOwnProperty.call(x,'method'),method=hasMethod&&typeof x.method==='string'?x.method.trim().toUpperCase():hasMethod?'':'GET';
+  if(hasMethod&&typeof x.method!=='string'){issue(f,'Request method must be a string',x);return nested()}
+  let headers;try{headers=hdrs(x.headers)}catch(e){issue(f,msg(e),x);return nested()}
   if(x.accept&&!Object.keys(headers||{}).some(k=>k.toLowerCase()==='accept')){headers={...(headers||{}),Accept:String(x.accept)}}
   let body=x.body,bodyMode='literal';
   if(body!==undefined&&body!==null&&typeof body!=='string'){bodyMode='JSON object serialized';body=JSON.stringify(body);if(!headers||!Object.keys(headers).some(k=>k.toLowerCase()==='content-type'))headers={...(headers||{}),'Content-Type':'application/fhir+json'}}
@@ -281,12 +279,13 @@ function parseSource(name,text){
   const keys=['path','url','request'].filter(k=>typeof x[k]==='string');if(!keys.length&&typeof x.question==='string')keys.push('question');
   if(keys.length){rec=true;const k=keys[0],v=x[k];
    if(keys.some(key=>x[key].trim()!==v.trim()))issue(f,'Conflicting explicit path/url/request fields. Nothing from this entry was sent; provide one target',x);
-   else if(!x.method&&/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)[ \t]+/i.test(v.trim()))n+=add(appendQuery(v,searchPairs(x)),f+'.'+k,body,headers);
-   else n+=push(method,appendQuery(v,searchPairs(x)),body,headers,f+'.'+k);
-  }else if(typeof x.resourceType==='string'&&(x.parameters&&typeof x.parameters==='object'||x.method||x.id!==undefined)){rec=true;
+   else{const parsed=target(v,body),r=hasMethod&&!parsed.explicit?{method,path:v,body}:parsed;
+    if(hasMethod&&parsed.explicit&&parsed.method!==method)issue(f,'Conflicting methods in the request entry; nothing from this target was sent',x);
+    else n+=searchRequest(r.method,r.path,r.body,headers,f+'.'+k,searchPairs(x))}
+  }else if(typeof x.resourceType==='string'){rec=true;
    const routeFields=['resourceType','id','kind','types','resourceTypes'],extra=searchPairs(x,routeFields);
-   if(method==='POST'&&x.parameters){if(body!==undefined)issue(f,'Both body and structured form parameters are present; provide one',x);else{bodyMode='structured form encoded';n+=push('POST',x.resourceType+'/_search',new URLSearchParams(extra).toString(),headers,f)}}
-   else n+=push(method,appendQuery(x.resourceType+(x.id!==undefined&&x.id!==null&&x.id!==''?'/'+encodeURIComponent(String(x.id)):''),searchPairs(x,['resourceType','id','kind','types','resourceTypes'])),body,headers,f);
+   if(method==='POST'&&(x.parameters!=null||x.id==null&&extra.length)){bodyMode=bodyMode==='literal'?'structured form encoded':bodyMode;n+=searchRequest('POST',x.resourceType+'/_search',body,headers,f,extra)}
+   else n+=searchRequest(method,x.resourceType+(x.id!==undefined&&x.id!==null&&x.id!==''?'/'+encodeURIComponent(String(x.id)):''),body,headers,f,extra);
   }else if(x.kind==='metadata'){rec=true;n+=push('GET',appendQuery('metadata',searchPairs(x,['kind'])),undefined,headers,f)}
   else if(x.kind==='patient-read'&&x.patient!==undefined){rec=true;n+=push('GET',appendQuery('Patient/'+encodeURIComponent(x.patient),searchPairs(x,['kind','patient'])),undefined,headers,f)}
   else if(x.kind==='baseline'){rec=true;for(const typ of x.types??x.resourceTypes??[])n+=push('GET',appendQuery(typ,searchPairs(x,['kind','types','resourceTypes'])),undefined,headers,f)}
@@ -300,7 +299,8 @@ function parseSource(name,text){
  if(/^[\[{]/.test(t)){
   try{const docs=splitJson(t);docs.forEach((d,i)=>walk(d,'$'+(docs.length>1?'#'+(i+1):'')))}
   catch(e){issue('$','Malformed JSON — nothing from this source was converted to requests: '+msg(e),t)}}
- else t.split(/\r?\n/).forEach((line,i)=>{line=line.trim();if(!line)return;if(/^[\[{]/.test(line))issue('line '+(i+1),'JSON fragment on a text line; not sent',line);else add(line,'line '+(i+1))});
+ else t.split(/\r?\n/).forEach((line,i)=>{line=line.trim();if(!line)return;const field='line '+(i+1);
+  if(/^[\[{]/.test(line))try{for(const d of splitJson(line))walk(d,field)}catch(e){issue(field,'Could not parse JSON entry: '+msg(e),line)}else add(line,field)});
  return{reqs,issues}}
 /*ENDPARSE*/
 
@@ -325,7 +325,7 @@ const Store={
 };
 
 /* ============ REQUEST ENGINE: every network attempt is its own record ============ */
-const S={run:null,runs:new Map,reqs:[],atts:[],byReq:new Map,sel:null,active:false,paused:false,stopped:false,queued:0,ctl:new Set,dirty:true,rescue:new Map,live:new Map,sources:[],dir:null,page:0,cfg:{wait:0,idle:0}};
+const S={run:null,runs:new Map,reqs:[],atts:[],byReq:new Map,sel:null,active:false,paused:false,stopped:false,queued:0,ctl:new Set,dirty:true,rescue:new Map,live:new Map,sources:[],dir:null,page:0};
 const EXT={'application/fhir+json':'json','application/json':'json','application/pdf':'pdf','application/xml':'xml','text/xml':'xml','application/fhir+xml':'xml','text/html':'html','text/plain':'txt','text/rtf':'rtf','image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/tiff':'tiff','image/webp':'webp'};
 const ext=a=>EXT[(a.contentType||'').split(';')[0].trim().toLowerCase()]||'bin';
 function fileName(a){
@@ -337,7 +337,7 @@ function fileName(a){
  if(id)a.filenameNote='Used a short local filename because the identifier did not fit the portable filename rules. The recorded request URL and identifier are unchanged.';
  return prefix+'response'+suffix;
 }
-const folderOf=a=>a.bodyComplete?'Original_Responses/':'Incomplete_Responses/';
+const recordFolderOf=a=>a.bodyComplete?'Medical_Records/':'Incomplete_Records/';
 const lastOf=r=>(S.byReq.get(r.key)||[]).at(-1);
 const reason=(ctl,e)=>ctl.signal.aborted?String(ctl.signal.reason):msg(e);
 async function dirFor(run,mode){const d=run.dir;if(!d)throw Error('Disk folder not available');
@@ -354,24 +354,22 @@ async function saveVerify(a,blob){
  catch(e){a.verified=false;a.storageError=msg(e);S.rescue.set(a.key,blob)}}
 async function doAttempt(req){
  const run=S.run,arr=S.byReq.get(req.key)||[];S.byReq.set(req.key,arr);
- const a={purpose:req.purpose,enteredPath:req.enteredPath,preparedURL:req.preparedURL,inputMode:req.inputMode,bodyMode:req.bodyMode,parentAttempt:req.parentAttempt,linkedFrom:req.linkedFrom,outsideReview:!!req.outsideReview,key:req.key+'|a'+(arr.length+1),run:run.id,reqKey:req.key,n:req.n,no:arr.length+1,path:req.path,state:'sending',created:now(),storage:run.mode,method:req.method||'GET',body:req.body,accept:req.accept,reqHeaders:req.headers};
- arr.push(a);S.atts.push(a);const ctl=new AbortController();S.ctl.add(ctl);let wt,it;
+ const a={purpose:req.purpose,enteredPath:req.enteredPath,preparedURL:req.preparedURL,inputMode:req.inputMode,bodyMode:req.bodyMode,parentAttempt:req.parentAttempt,linkedFrom:req.linkedFrom,outsideReview:!!req.outsideReview,key:req.key+'|a'+(arr.length+1),run:run.id,reqKey:req.key,n:req.n,no:arr.length+1,path:req.path,state:'sending',created:now(),storage:run.mode,method:req.method??'GET',body:req.body,accept:req.accept,reqHeaders:req.headers};
+ arr.push(a);S.atts.push(a);const ctl=new AbortController();S.ctl.add(ctl);
  try{
-  a.url=req.outsideReview?reviewURL(req.path):conn.url(req.path);await Store.putAtt(a);if(!req.outsideReview)await conn.fresh();S.dirty=true;
-  if(S.cfg.wait>0)wt=setTimeout(()=>ctl.abort('No response within '+S.cfg.wait+'s'),S.cfg.wait*1000);
+  a.url=req.outsideReview?reviewURL(req.path):conn.url(req.path);await Store.putAtt(a);S.dirty=true;
   let res;try{a.sentAt=now();res=await conn.send(a.url,ctl.signal,req);a.responseAt=now()}catch(e){a.state='network-failure';a.error=S.stopped?'Stopped by user':reason(ctl,e)+(req.outsideReview?' — the destination could not be read by the app. Open the link in a browser to check direct access; no file was saved.':'');return a}
-  clearTimeout(wt);
   a.status=res.status;a.statusText=res.statusText;a.responseURL=res.url;if(res.redirected)a.redirected=true;a.headers=[...res.headers];a.contentType=res.headers.get('content-type')||'';a.contentDisposition=res.headers.get('content-disposition');a.state='receiving';a.file=fileName(a);S.dirty=true;
   let w=null;const disk=run.mode==='disk';
   if(disk){try{w=await (await (await diskDir(run,true)).getFileHandle(a.file,{create:true})).createWritable()}catch(e){a.storageError='Cannot open file: '+msg(e)}}
   const parts=[],dec=new TextDecoder(),hash=incrementalHash();let len=0,tail='';a.bodyComplete=true;
   try{const rd=res.body?.getReader();
-   if(rd)for(;;){if(S.cfg.idle>0){clearTimeout(it);it=setTimeout(()=>ctl.abort('No data for '+S.cfg.idle+'s'),S.cfg.idle*1000)}
+   if(rd)for(;;){
     const {done,value}=await rd.read();if(done)break;len+=value.length;hash.update(value);
     if(disk){if(w&&!a.storageError){try{await w.write(value)}catch(e){a.storageError='File write failed: '+msg(e)}}}else parts.push(value);
     if($('follow').checked&&(!a.contentType||TEXTY.test(a.contentType))){tail=(tail+dec.decode(value,{stream:true})).slice(-6000);S.live.set(a.key,tail)}S.dirty=true}}
   catch(e){a.bodyComplete=false;a.error=(S.stopped?'Stopped by user: ':'Transfer interrupted: ')+reason(ctl,e)}
-  clearTimeout(it);S.live.delete(a.key);
+  S.live.delete(a.key);
   if(w){try{await w.close()}catch(e){a.storageError=(a.storageError?a.storageError+'; ':'')+'File close failed: '+msg(e)}}
   const cl=res.headers.get('content-length');
   if(cl!==null&&Number(cl)!==len){const d=Number(cl);
@@ -387,46 +385,43 @@ async function doAttempt(req){
   else{const blob=new Blob(parts,{type:a.contentType||'application/octet-stream'});parts.length=0;await saveVerify(a,blob)}
   a.state=a.storageError?'storage-failure':a.bodyComplete?'saved':'incomplete';
  }catch(e){a.state='engine-error';a.error=msg(e)}
- finally{clearTimeout(wt);clearTimeout(it);S.ctl.delete(ctl);S.live.delete(a.key);a.finished=now();
+ finally{S.ctl.delete(ctl);S.live.delete(a.key);a.finished=now();
   try{await Store.putAtt(a)}catch(e){a.storageError=(a.storageError?a.storageError+'; ':'')+'record: '+msg(e);a.state='storage-failure'}
   S.dirty=true;if($('follow').checked)S.sel={a,req}}
  return a}
-async function one(req){
- let renewed=false;
- for(;;){const a=await doAttempt(req);
-  if(a.status===401&&!renewed&&!S.stopped&&!req.outsideReview&&conn.tok?.refresh_token){renewed=true;
-   try{await conn.renew();a.note='HTTP 401 received and stored; authorization renewed; request repeated as a new attempt'}catch(e){a.note='HTTP 401 received; renewal failed: '+msg(e);await Store.putAtt(a).catch(()=>{});return}
-   await Store.putAtt(a).catch(()=>{});continue}
-  return a}}
-function continuationURL(link,a){
- const u=new URL(link,a.responseURL||a.url),base=new URL(conn.p.base),root=base.pathname.replace(/\/$/,'');
- if(u.protocol!=='https:'||u.origin!==base.origin||u.username||u.password||u.hash||!(u.pathname===root||u.pathname.startsWith(root+'/')))throw Error('Continuation is outside the configured HTTPS FHIR endpoint; review it in the inventory');
+async function one(req){return doAttempt(req)}
+function fhirReferenceURL(link,a){
+ const u=new URL(link,a.responseURL||a.url),base=new URL(conn.p.base);
+ if(u.protocol!=='https:'||u.origin!==base.origin||u.username||u.password)throw Error('Reference is outside the configured HTTPS origin; review it in Outside URLs');
  return u.href;
 }
 async function process(list){
- if(S.active)return;S.active=true;S.paused=S.stopped=false;S.cfg={wait:Math.max(0,+$('wait').value||0),idle:Math.max(0,+$('idle').value||0)};
- const queue=[...list],seen=new Set();S.queued=queue.length;S.dirty=true;for(const r of S.reqs)if(r.method==='GET')try{seen.add(conn.url(r.path))}catch{}
+ if(S.active)return;S.active=true;S.paused=S.stopped=false;
+ const queue=[...list];S.queued=queue.length;S.dirty=true;
  let i=0,requestNo=S.reqs.reduce((n,r)=>Math.max(n,r.n),0),retryUntil=0,errorCount=0;
  function honorRetry(a){if(a?.status!==429&&a?.status!==503)return;const v=a.headers?.find(([k])=>k==='retry-after')?.[1];if(!v)return;const ms=/^\d+$/.test(v)?Date.now()+Number(v)*1000:Date.parse(v);if(Number.isFinite(ms))retryUntil=Math.max(retryUntil,ms)}
- async function enqueue(a,r){
-  if(!a?.bodyComplete||!a.received||a.status<200||a.status>=300||!/(json|xml)/i.test(a.contentType||''))return;
-  let result;try{result=await analyze(a)}catch(e){a.continuationWarnings=['Could not check for continuation: '+msg(e)];await Store.putAtt(a);errorCount++;return}
-  a.responseRecordCount=result.resourceCount;a.providerWarnings=result.providerWarnings;
-  if(r.outsideReview){if(a.responseRecordCount!==undefined||a.providerWarnings)await Store.putAtt(a);return}
-  for(const l of result.nextLinks){let url;try{url=continuationURL(l.url,a)}catch(e){(a.continuationWarnings??=[]).push(l.url+' — '+msg(e));errorCount++;continue}
-   if(seen.has(url)){(a.continuationWarnings??=[]).push('Continuation already queued: '+url);continue}
-   const n=++requestNo,q={key:S.run.id+'|'+String(n).padStart(6,'0'),run:S.run.id,n,method:'GET',path:url,source:r.source,field:'Bundle.link.next',purpose:r.purpose,parentAttempt:a.key,headers:r.headers,accept:r.accept};
-   seen.add(url);try{await Store.putReqs([q])}catch(e){seen.delete(url);(a.continuationWarnings??=[]).push('Could not queue '+url+': '+msg(e));errorCount++;continue}S.reqs.push(q);queue.push(q);S.queued=queue.length-i;S.dirty=true;
-  }if(a.continuationWarnings?.length||a.responseRecordCount!==undefined||a.providerWarnings)await Store.putAtt(a);
+ async function enqueuePages(a,r){
+  if(!a?.received||!a.file)return;
+  let result;try{if(!await looksStructured(a))return;result=await analyze(a)}catch(e){
+   a.continuationWarnings=['Could not scan response for continuation pages: '+msg(e)];await Store.putAtt(a);errorCount++;return}
+  a.responseRecordCount=result.resourceCount;
+  a.outcomeIssueCounts=result.outcomeIssueCounts;
+  for(const link of result.nextLinks){
+   let url;try{if(!link.url.trim())throw Error('Continuation URL is empty');url=reviewURL(link.url,a.responseURL||a.url)}catch(e){(a.continuationWarnings??=[]).push('Could not resolve continuation: '+msg(e));errorCount++;continue}
+   const u=new URL(url),base=new URL(conn.p.base);if(u.protocol!=='https:'||u.origin!==base.origin)continue;
+   const n=++requestNo,q={key:S.run.id+'|'+String(n).padStart(6,'0'),run:S.run.id,n,method:'GET',path:url,source:r.source,field:'Bundle.link.next',purpose:r.purpose,parentAttempt:a.key,accept:r.accept};
+   try{await Store.putReqs([q])}catch(e){(a.continuationWarnings??=[]).push('Could not queue continuation: '+msg(e));errorCount++;continue}
+   S.reqs.push(q);queue.push(q);S.queued=queue.length-i;S.dirty=true;
+  }
+  if(a.continuationWarnings?.length||a.responseRecordCount!==undefined||Object.keys(a.outcomeIssueCounts).length)await Store.putAtt(a);
  }
  const worker=async()=>{while(!S.paused&&!S.stopped&&i<queue.length){
   while(!S.paused&&!S.stopped&&Date.now()<retryUntil){setStatus('Waiting for provider Retry-After…');await new Promise(r=>setTimeout(r,Math.min(1000,Math.max(0,retryUntil-Date.now()))))}
   if(S.paused||S.stopped||i>=queue.length)return;
-  const r=queue[i++];S.queued=queue.length-i;S.dirty=true;try{const a=await one(r);honorRetry(a);await enqueue(a,r)}catch(e){errorCount++;setStatus('Processing error: '+msg(e))}}};
+  const r=queue[i++];S.queued=queue.length-i;S.dirty=true;try{const a=await one(r);honorRetry(a);await enqueuePages(a,r)}catch(e){errorCount++;setStatus('Processing error: '+msg(e))}}};
  const w=Math.min(queue.length,Math.max(1,Math.floor(+$('workers').value||1)));
- try{await Promise.all(Array.from({length:w},worker))}finally{S.queued=S.paused||S.stopped?queue.length-i:0;S.active=false;S.dirty=true;setStatus((S.stopped?'Stopped':S.paused?'Paused':'Run finished')+(errorCount?` — ${errorCount} processing issue(s); review attempts`:''))}}
+ try{await Promise.all(Array.from({length:w},worker))}finally{S.queued=S.paused||S.stopped?queue.length-i:0;S.active=false;S.dirty=true;setStatus((S.stopped?'Stopped':S.paused?'Paused':'Run finished')+(errorCount?` — ${errorCount} processing issue(s); review attempts`:'')+(S.run?.issues?.length?` — ${S.run.issues.length} input issue(s); see Input report`:''))}}
 const pending=()=>S.reqs.filter(r=>{const l=lastOf(r);return !l||l.state==='interrupted'});
-const failed=()=>S.reqs.filter(r=>{const a=lastOf(r);return a&&isProblem(a)});
 function fillPt(text){
  const patient=$('ptId').value.trim();
  if(!$('usePt').checked||!patient||!/^\s*[\[{]/.test(text))return{text};
@@ -449,7 +444,7 @@ function fillPt(text){
 async function sources(){const s=[...S.sources];if($('input').value.length)s.unshift({name:'Typed input',text:$('input').value});
  const reqs=[],issues=[];for(const x of s){const filled=fillPt(x.text);
   const p=parseSource(x.name,filled.text);issues.push(...p.issues);for(const r of p.reqs){try{r.preparedURL=conn.url(r.path);reqs.push(r)}catch(e){issues.push({source:r.source,field:r.field,problem:msg(e),input:r.enteredPath??r.path})}}}return{reqs,issues,count:s.length,inputs:s}}
-function showIssues(p){$('issues').textContent=`${p.count} source(s) · ${p.reqs.length} request(s) prepared · ${p.issues.length} issue(s)\n`+p.issues.map(i=>`[${i.source} ${i.field}] ${i.problem}\n    ${i.input}`).join('\n');
+function showIssues(p){$('issues').textContent=`${p.count} source(s) · ${p.reqs.length} request(s) prepared · ${p.issues.length} input issue(s)`;
  $('prepared').textContent=p.reqs.map((r,i)=>`#${i+1} [${r.source} ${r.field}] ${r.inputMode||'explicit target'}\nInput target: ${r.enteredPath??r.path}\nPrepared: ${r.method} ${r.preparedURL}`+(r.headers?`\nHeaders: ${JSON.stringify(r.headers)}`:'')+(r.body!==undefined?`\nBody (${r.bodyMode||'literal'}): ${r.body}`:'')).join('\n\n');}
 async function createRun(reqsIn,opt={}){
  if(S.active)throw Error('A run is already active');
@@ -460,7 +455,7 @@ async function createRun(reqsIn,opt={}){
  while(S.runs.has(id)||await diskRunExists(id))id=base+'_'+(++k);
  const reqs=reqsIn.map((r,i)=>({key:id+'|'+String(i+1).padStart(6,'0'),run:id,n:i+1,method:'GET',...r}));
  const run={id,created:now(),prepared:reqs.length,mode,dir,issues:opt.issues||[],inputs:opt.inputs||[],kind:opt.kind||'main',parent:opt.parent};
- await Store.putRun(run);await Store.putReqs(reqs);S.runs.set(id,run);S.run=run;S.reqs=reqs;S.atts=[];S.byReq=new Map;S.sel=null;S.inv=null;clearOutside();$('invInfo').textContent='';await refreshRuns();setStatus('Running');
+ await Store.putRun(run);await Store.putReqs(reqs);S.runs.set(id,run);S.run=run;S.reqs=reqs;S.atts=[];S.byReq=new Map;S.sel=null;S.inv=null;clearOutside();clearPictures();clearPages();$('invInfo').textContent='';await refreshRuns();setStatus('Running'+(run.issues.length?` — ${run.issues.length} input issue(s); see Input report`:''));
  const pr=process(reqs);if(opt.wait)await pr}
 async function startRun(){
  if(S.starting||S.active)throw Error('A run is already starting or active');S.starting=true;
@@ -503,51 +498,30 @@ function counts(reqs,atts){
   if(a.verified&&a.sha256&&!a.missing)c['Saved & verified']++;
   if(a.verified&&!a.sha256&&!a.missing)c['Legacy size checks']=(c['Legacy size checks']||0)+1;
   if(a.responseRecordCount!==undefined)c['Parsed resource entries']=(c['Parsed resource entries']||0)+a.responseRecordCount;
+  if(a.outcomeIssueCounts?.warning)c['FHIR warning issues']=(c['FHIR warning issues']||0)+a.outcomeIssueCounts.warning;
+  if(a.outcomeIssueCounts?.error||a.outcomeIssueCounts?.fatal)c['FHIR error issues']=(c['FHIR error issues']||0)+(a.outcomeIssueCounts.error||0)+(a.outcomeIssueCounts.fatal||0);
   if(a.state==='network-failure')c['Network failures']++;
   if(a.state==='interrupted')c['Interrupted']++;
   if(a.state==='incomplete'||(a.status!==undefined&&a.bodyComplete===false))c['Incomplete transfers']++;
   if(a.storageError||a.missing)c['Storage failures']++;
-  if(a.status>=300||a.redirected)c['HTTP errors']=(c['HTTP errors']||0)+1;
   if(a.continuationWarnings?.length)c['Continuation notices']=(c['Continuation notices']||0)+a.continuationWarnings.length;
   if(a.state==='engine-error')c['Engine errors']++}
  return{c,codes}}
-const KNOWN={200:'OK',204:'No content',206:'Partial content',301:'Moved',302:'Redirect',304:'Not modified',400:'Bad request',401:'Unauthorized',403:'Forbidden',404:'Not found',405:'Method not allowed',406:'Not acceptable',408:'Request timeout',410:'Gone',415:'Unsupported media',422:'Unprocessable',429:'Too many requests',500:'Server error',501:'Not implemented',502:'Bad gateway',503:'Unavailable',504:'Gateway timeout'};
-function statusTable(codes){const all={};for(const k of Object.keys(KNOWN))all[k]=codes[k]||0;for(const [k,v] of Object.entries(codes))all[k]=v;
- const cls={};for(const [k,v] of Object.entries(codes)){const g=k[0]+'xx';cls[g]=(cls[g]||0)+v}
- return{all,cls}}
-const isProblem=a=>a.state==='network-failure'||a.state==='interrupted'||a.state==='engine-error'||a.status>=300||a.redirected||a.providerWarnings||a.continuationWarnings?.length||a.bodyComplete===false||a.storageError||a.missing;
 const jl=a=>a.map(x=>JSON.stringify(x)).join('\n')+(a.length?'\n':'');
-const attLine=a=>({n:a.n,attempt:a.no,method:a.method||'GET',body:a.body??null,requestHeaders:a.reqHeaders??null,enteredPath:a.enteredPath??a.path,preparedURL:a.preparedURL??null,url:a.url??null,inputMode:a.inputMode??null,bodyMode:a.bodyMode??null,responseIdentifier:a.responseIdentifier??null,filenameNote:a.filenameNote??null,state:a.state,created:a.created??null,sentAt:a.sentAt??null,responseAt:a.responseAt??null,parentAttempt:a.parentAttempt??null,purpose:a.purpose??null,responseRecordCount:a.responseRecordCount??null,linkedFrom:a.linkedFrom??null,outsideReview:a.outsideReview||false,providerWarnings:a.providerWarnings??null,finished:a.finished??null,status:a.status??null,statusText:a.statusText??null,contentType:a.contentType??null,contentDisposition:a.contentDisposition??null,headers:a.headers??null,continuationWarnings:a.continuationWarnings??null,receivedBytes:a.received??null,bodyComplete:a.bodyComplete??null,verified:a.verified??null,sha256:a.sha256??null,note:a.note??null,lengthNote:a.lengthNote??null,error:a.error??null,previousErrors:a.previousErrors??null,storageError:a.storageError??null,file:a.file?folderOf(a)+a.file:null,storedLocation:a.file?savedLocation(a):null,redirected:a.redirected||false,responseURL:a.responseURL??null});
-function buildList(kind){
- const atts=S.atts.filter(a=>a.file),pick=kind==='new'?atts.filter(a=>!a.exportedAt):atts,bad=S.atts.filter(isProblem);
- const files=l=>l.map(a=>({name:folderOf(a)+a.file,att:a}));
- const {c,codes}=counts(S.reqs,S.atts);
- const T={req:{name:'Requests.jsonl',text:jl(S.reqs.map(r=>({n:r.n,method:r.method||'GET',path:r.path,enteredPath:r.enteredPath??r.path,preparedURL:r.preparedURL??null,inputMode:r.inputMode??null,bodyMode:r.bodyMode??null,body:r.body??null,headers:r.headers??null,accept:r.accept??null,source:r.source,field:r.field,purpose:r.purpose,parentAttempt:r.parentAttempt,linkedFrom:r.linkedFrom,outsideReview:r.outsideReview||false})))},
-  res:{name:'Results.jsonl',text:jl((kind==='new'?S.atts.filter(a=>!a.exportedAt&&a.sentAt):S.atts.filter(a=>a.sentAt)).map(attLine))},
-  err:{name:'Errors.jsonl',text:jl(bad.map(attLine))},
-  iss:{name:'Input_Issues.json',text:JSON.stringify(S.run.issues||[],null,2)},
-  sum:{name:'Run_Summary.json',text:JSON.stringify({run:S.run.id,created:S.run.created,exported:now(),storage:S.run.mode,counters:c,httpStatus:statusTable(codes).all,httpClasses:statusTable(codes).cls},null,2)}};
- const unsaved=[...S.rescue].map(([k,b])=>{const a=S.atts.find(x=>x.key===k);return a&&a.run===S.run.id?{name:'Unsaved_Received/'+a.file,blob:b,att:a,unsaved:true}:null}).filter(Boolean);
- if(kind==='originals')return[...files(pick),...unsaved];
- if(kind==='questions')return[T.req];
- if(kind==='qa')return[T.req,T.res,...files(pick),...unsaved];
- if(kind==='errors')return[T.err,...files(bad.filter(a=>a.file)),...unsaved];
- if(kind==='new')return[T.req,T.res,...files(pick),...unsaved];
- const inputs=(S.run.inputs||[]).map((x,i)=>({name:`Original_Inputs/${i+1}_${x.original?'Imported_input':'Typed_input'}.${x.original&&/\.json$/i.test(x.name)?'json':'txt'}`,...(x.original?{blob:x.original}:{text:x.text})}));
- return[...files(pick),...unsaved,...inputs,{name:'Original_Inputs_Index.json',text:JSON.stringify((S.run.inputs||[]).map((x,i)=>({file:inputs[i].name,originalName:x.name})),null,2)},T.req,T.res,T.err,T.iss,T.sum]}
+function requestList(){return{name:'Requests.jsonl',text:jl(S.reqs.map(r=>({n:r.n,method:r.method??'GET',path:r.path,enteredPath:r.enteredPath??r.path,preparedURL:r.preparedURL??null,inputMode:r.inputMode??null,bodyMode:r.bodyMode??null,body:r.body??null,headers:r.headers??null,accept:r.accept??null,source:r.source,field:r.field,purpose:r.purpose,parentAttempt:r.parentAttempt,linkedFrom:r.linkedFrom,outsideReview:r.outsideReview||false})))}}
 async function download(kind,label){
  if(!S.run)throw Error('No run selected');if(S.active)throw Error('Pause or stop the run first');
- const list=buildList(kind);if(!list.length)throw Error('Nothing to download');
- if(list.length===1&&list[0].text!==undefined){saveBlob(new Blob([list[0].text],{type:'application/json'}),S.run.id+'_'+list[0].name);return}
- const canStream=$('stream').checked&&window.showSaveFilePicker,name=`${S.run.id}_${label}.zip`,exportedNow=[];
- const rep={run:S.run.id,exported:now(),filesIncluded:0,verifiedOnExport:0,problems:[],unsavedIncluded:list.filter(e=>e.unsaved).map(e=>({file:e.name,bytes:e.blob.size,warning:'Received but NOT stored; not verified'}))};
- const ctx={async load(e){try{const b=await verifiedBlob(e.att);rep.filesIncluded++;if(e.att.sha256)rep.verifiedOnExport++;else rep.problems.push({file:e.name,warning:'Legacy response: size checked; no original receive-time hash is available'});exportedNow.push(e.att);return b}catch(err){rep.problems.push({file:e.name,problem:'Not exported: '+msg(err)});return null}}};
- const full=[...list,{name:'Export_Report.json',text:()=>JSON.stringify(rep,null,2)}];
+ if(kind==='questions'){const q=requestList();saveBlob(new Blob([q.text],{type:'application/json'}),S.run.id+'_'+q.name);return}
+ const run=S.run,attempts=kind==='new'?S.atts.filter(a=>!a.exportedAt):S.atts;
+ const prepared=await prepareRecordExport(run,attempts),list=prepared.records.map(r=>({name:recordFolderOf(r.a)+r.a.file,blob:r.blob}));
+ if(kind==='qa')list.unshift(requestList());
+ list.push({name:'Run_Summary.json',text:JSON.stringify(prepared.summary,null,2)});
+ const canStream=$('stream').checked&&window.showSaveFilePicker,name=`${run.id}_${label}.zip`;
  setStatus(`Building ${name}…`);
- if(canStream){const h=await showSaveFilePicker({suggestedName:name,types:[{accept:{'application/zip':['.zip']}}]}),wr=await h.createWritable();try{await writeZip(full,{write:b=>wr.write(b)},ctx);await wr.close()}catch(err){try{await wr.abort()}catch{}throw err}}
- else{const parts=[];await writeZip(full,{write:b=>{parts.push(b)}},ctx);saveBlob(new Blob(parts,{type:'application/zip'}),name)}
- const stamp=now();for(const a of exportedNow)a.exportedAt=stamp;await Store.putAtts(exportedNow);
- setStatus(rep.problems.length?`ZIP ready with ${rep.problems.length} issue(s); see Export_Report.json`:'ZIP ready')}
+ if(canStream){const h=await showSaveFilePicker({suggestedName:name,types:[{accept:{'application/zip':['.zip']}}]}),wr=await h.createWritable();try{await writeZip(list,{write:b=>wr.write(b)},{});await wr.close()}catch(err){try{await wr.abort()}catch{}throw err}}
+ else{const parts=[];await writeZip(list,{write:b=>{parts.push(b)}},{});saveBlob(new Blob(parts,{type:'application/zip'}),name)}
+ const exportedNow=prepared.records.filter(r=>!r.unsaved).map(r=>r.a),stamp=now();for(const a of exportedNow)a.exportedAt=stamp;await Store.putAtts(exportedNow);
+ setStatus(prepared.summary.unprocessedResponses?`ZIP ready — ${prepared.summary.unprocessedResponses} response(s) could not be prepared; see Run_Summary.json`:'ZIP ready')}
 async function verifyAll(){
  if(S.active)throw Error('Pause or stop the run first');let ok=0,bad=0,sizeOnly=0,i=0;const ch=[];
  for(const a of S.atts.filter(a=>a.file&&a.sha256!==undefined)){setStatus(`Verifying ${++i}…`);
@@ -619,75 +593,48 @@ function PdfDoc(title){
    chunks.push(`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+offsets.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objs.length+1} /Root 1 0 R >>\nstartxref\n${len}\n%%EOF`);return new Blob(chunks,{type:'application/pdf'})}}}
 /*ENDPDF*/
 async function attBytes(a){const b=S.rescue.get(a.key);return b?new Uint8Array(await b.arrayBuffer()):getBytes(a)}
-const RED='0.48 0 0';
 function savedLocation(a){if(!a.file)return 'No saved file';if(a.storageError||a.missing)return 'Storage issue: '+(a.storageError||'original unavailable');
  const r=S.runs.get(a.run);return a.storage==='disk'?`${r?.dir?.name||'(selected folder)'}/${a.run}/Received/${a.file}`:`Browser database / ${a.run} / ${a.file}`}
-function pdfQuestion(doc,a,inv){
- doc.need(120);doc.rule();const own=(inv?.references||[]).filter(r=>r.attempt===a.key);
- const reqURL=a.url?new URL(a.url):null,root=new URL(conn.p.base).pathname.replace(/\/$/,'');
- const path=reqURL&&reqURL.origin===new URL(conn.p.base).origin&&reqURL.pathname.startsWith(root+'/')?reqURL.pathname.slice(root.length+1):'';
- const inbound=/^[A-Z][A-Za-z]+\/[A-Za-z0-9.-]+$/.test(path)?(inv?.references||[]).filter(r=>r.attempt!==a.key&&(r.reference===path||r.reference===reqURL.href)):[];
- const known=(inv?.bundles||[]).filter(b=>b.attempt===a.key&&b.type==='searchset'&&b.path==='$'||b.attempt===a.key&&b.type==='searchset'&&b.path==='/Bundle');
- doc.wrap(`#${a.n} / attempt ${a.no} | ${a.status===undefined?'No HTTP response':'HTTP '+a.status+' '+(a.statusText||'')} | ${a.responseAt||a.finished||a.created||''} | ${a.contentType||'unknown format'} | ${a.received??0} bytes`+(known.length?` | ${known[0].entries} bundle entries${known[0].total!=null?'; provider total '+known[0].total:''}`:''),1,9,RED);
- if(a.parentAttempt)doc.wrap('Continuation from: '+a.parentAttempt,1,8,RED);
- for(const r of own)doc.wrap(`Forward reference: ${r.reference} (${r.field})`,1,8,RED);
- for(const r of inbound)doc.wrap(`Reverse reference: ${r.attempt} (${r.field})`,1,8,RED);
- doc.line('APP QUESTION — sent to Cooper',1,11,RED);
- doc.wrap('Purpose: '+(a.purpose||'Not supplied'),1,9,RED);
- doc.wrap(`${a.method||'GET'} ${a.enteredPath??a.path}`,1,10,RED);if(a.body!==undefined)doc.wrap('Body: '+a.body,1,9,RED);if(a.url&&a.url!==a.path)doc.wrap('URL: '+a.url,1,8,RED);doc.gap(5)}
-function xmlReading(t){const root=xmlParse(t),out=[],stack=[[root,0,false]],ser=new XMLSerializer();while(stack.length){const [n,d,end]=stack.pop(),pad='  '.repeat(Math.min(d,16));
- if(end){out.push(`${pad}</${n.tagName}>`);continue}
- if(n.nodeType!==1||!n.children.length||Array.from(n.childNodes).some(x=>(x.nodeType===3||x.nodeType===4)&&x.textContent.trim())){out.push(pad+ser.serializeToString(n));continue}
- out.push(pad+ser.serializeToString(n.cloneNode(false)).replace(/\/>$/, '>'));stack.push([n,d,true]);for(let i=n.childNodes.length-1;i>=0;i--){const c=n.childNodes[i];if(c.nodeType!==3||c.textContent.trim())stack.push([c,d+1,false])}}
- return out.join('\n')}
-function htmlReading(t){const n=document.createElement('template');n.innerHTML=t;const d=n.content;for(const e of d.querySelectorAll('script,style,template,noscript'))e.remove();for(const e of d.querySelectorAll('td,th'))e.append(' | ');for(const e of d.querySelectorAll('p,div,br,tr,li,h1,h2,h3,h4,h5,h6,section'))e.after('\n');return d.textContent}
-async function pdfResponse(doc,a){
- doc.need(50);doc.line('COOPER RESPONSE',3,12);
- if(a.status===undefined)doc.wrap('[No provider response received]',3,9);
- else if(a.received===0)doc.wrap('[Empty response body]',3,9);
- else if(a.received===undefined)doc.wrap('[Received body size unavailable]',3,9);
- else if(a.contentType&&!TEXTY.test(a.contentType)){doc.wrap(`[Attachment: ${a.contentType}; ${a.received} bytes. Open the saved original at the location below.]`,3,9)}
- else {try{const b=await attBytes(a),type=(a.contentType||'').toLowerCase();let t=decodeText(b,type);
-  if(/html/.test(type))t=htmlReading(t);
-  else if(/rtf/.test(type))doc.wrap('[RTF plain-text rendering is not supported; original markup shown below.]',3,9);
-  else if(/xml/.test(type)&&a.bodyComplete&&a.status<400){try{t=xmlReading(t)}catch(e){doc.wrap('[XML formatting unavailable: '+msg(e)+'; original text follows.]',3,9)}}
-  else if(/json/.test(type)&&a.bodyComplete&&a.status<400){
-   // Indent without parsing numbers or changing strings, identifiers, or duplicate keys.
-   try{t=indentJson(t)}catch(e){doc.wrap('[JSON formatting unavailable: '+msg(e)+'; original text follows.]',3,9)}}
-  if(!a.bodyComplete)doc.wrap('[Incomplete transfer; available response text follows.]',3,9);doc.wrap(t,3,9);
- }catch(e){doc.wrap('[Response could not be rendered: '+msg(e)+'. See file location below.]',3,9)}}
- doc.wrap('Original file: '+savedLocation(a),1,8);
- const loc=[a.error&&'Error: '+a.error,a.storageError&&'Storage error: '+a.storageError,a.lengthNote&&'Length note: '+a.lengthNote,a.filenameNote&&'Filename only: '+a.filenameNote,a.note&&'Note: '+a.note,...(a.continuationWarnings||[])].filter(Boolean);
- if(loc.length){doc.line('APP NOTES (not from Cooper)',0,9);for(const t of loc)doc.wrap(t,1,9,RED)}
-}
-function indentJson(t){let q=false,esc=false,level=0,out=[],last='';for(const c of t){if(q){out.push(c);if(esc)esc=false;else if(c==='\\')esc=true;else if(c==='"')q=false;continue}
- if(/\s/.test(c))continue;if(c==='"'){q=true;out.push(c)}else if(c==='{'||c==='['){level++;out.push(c,'\n','  '.repeat(Math.min(24,level)))}else if(c==='}'||c===']'){level--;if(level<0)throw Error('Unbalanced JSON');out.push('\n','  '.repeat(Math.min(24,level)),c)}else if(c===',')out.push(c,'\n','  '.repeat(Math.min(24,level)));else if(c===':')out.push(': ');else out.push(c)}if(q||level)throw Error('Unbalanced JSON');return out.join('')}
-async function buildReports(kind,run,atts,inv){
- const review=kind==='review',list=atts.filter(a=>review?(a.status>=200&&a.status<300):isProblem(a));if(!list.length)return[];
- const title=`${run.id} - ${review?'Cooper successful responses':'Cooper errors and problems'}`,doc=PdfDoc(title);
- doc.line(review?'COOPER RESPONSES (HTTP 2xx, including empty and partial)':'COOPER ERRORS AND PROBLEMS',0,13);
- doc.wrap(`${run.id} | generated ${now()} | ${list.length} attempts`,1,9);
- doc.wrap('Optional reading copy. Stored original responses are separate and unchanged. References are from the locally scanned data.',1,9);
- for(const [i,a] of list.entries()){setStatus(`PDF ${review?'review':'errors'}: ${i+1}/${list.length}`);pdfQuestion(doc,a,inv);await pdfResponse(doc,a)}
- return [{name:`${run.id}_${review?'Cooper_Successful_Responses':'Cooper_Errors_Report'}.pdf`,bytes:doc.finish()}]}
-async function makeReports(kinds=['review','errors']){
- if(S.active||!S.run)throw Error('Select a finished run first');const run=S.run,atts=[...S.atts],inv=inventory();let n=0;
- for(const a of atts)if(a.received&&a.file&&/(json|xml)/i.test(a.contentType))try{const x=await analyze(a);for(const k of Object.keys(inv))if(Array.isArray(inv[k])&&Array.isArray(x[k]))for(const item of x[k])inv[k].push(item)}catch(e){(inv.unreadable??=[]).push({attempt:a.key,problem:msg(e)})}
- for(const k of kinds)for(const f of await buildReports(k,run,atts,inv)){saveBlob(new Blob([f.bytes],{type:'application/pdf'}),f.name);n++}
- setStatus(n?`${n} PDF file(s) created${inv.unreadable.length?` — ${inv.unreadable.length} original(s) could not be indexed for references`:''}`:'No HTTP 2xx responses or errors to report')}
+async function buildResponsesReport(run,atts){
+ if(!atts.length)return[];
+ const prepared=await prepareRecordExport(run,atts),doc=PdfDoc(`${run.id} - medical records`);let unrendered=0;
+ doc.line('MEDICAL RECORDS',0,13);
+ doc.wrap(`${run.id} | generated ${now()} | ${prepared.records.length} record files`,1,9);
+ for(const [i,r] of prepared.records.entries()){
+  setStatus(`PDF records: ${i+1}/${prepared.records.length}`);
+  const type=r.blob.type||r.a.contentType||'';let text=null;
+  if(!type||TEXTY.test(type))try{text=decodeText(new Uint8Array(await r.blob.arrayBuffer()),type)}catch(e){unrendered++;continue}
+  doc.need(50);doc.rule();doc.line('RECORD '+(i+1),1,11);
+  if(text!==null){if(!r.a.bodyComplete)doc.wrap('[Incomplete transfer]',3,9);doc.wrap(text,3,9)}
+  else doc.wrap(`[Attachment: ${type}; ${r.blob.size} bytes. Available in the record download.]`,3,9);
+ }
+ const s=prepared.summary;doc.need(100);doc.rule();doc.line('RUN SUMMARY',0,12);
+ doc.wrap(`HTTP error responses: ${s.httpErrors} | Network failures: ${s.networkFailures} | Input issues: ${s.inputIssues}`,1,9);
+ doc.wrap(`OperationOutcome resources omitted: ${s.operationOutcomes} | Issues by severity: ${JSON.stringify(s.outcomeIssuesBySeverity)}`,1,9);
+ doc.wrap(`Incomplete transfers: ${s.incompleteTransfers} | Responses not prepared: ${s.unprocessedResponses} | Records not rendered: ${unrendered}`,1,9);
+ doc.wrap(`Modified record files: ${s.modifiedRecords}. Original responses remain local; modified copies may not match their original signatures or counts.`,1,9);
+ doc.wrap('Messages in other successful response formats cannot reliably be distinguished from records.',1,9);
+ return [{name:`${run.id}_Medical_Records.pdf`,bytes:doc.finish()}]}
+async function makeResponsesReport(){
+ if(S.active||!S.run)throw Error('Select a finished run first');const files=await buildResponsesReport(S.run,[...S.atts]);
+ for(const f of files)saveBlob(f.bytes,f.name);
+ setStatus(files.length?'Records PDF created; see its run summary':'No attempts to report')}
 /* ============ FOLLOW: manual. Reads stored originals and queues GET requests without changing originals. ============ */
 function relPath(u){u=String(u||'').trim();if(!u||u[0]==='#'||/^urn:/i.test(u))return null;
- if(!/^https?:\/\//i.test(u))return u.replace(/^\/+/,'')||null;
- try{return continuationURL(u,{url:conn.p.base})}catch{return null}}
-const inventory=()=>({bundles:[],nextLinks:[],references:[],attachments:[],documentReferences:[],unreadable:[]});
+ if(!/^https?:\/\//i.test(u)&&!u.startsWith('//'))return u;
+ try{return fhirReferenceURL(u,{url:conn.p.base})}catch{return null}}
+const inventory=()=>({bundles:[],nextLinks:[],references:[],attachments:[],documentReferences:[],unreadable:[],outcomeIssueCounts:{}});
+function addAttachment(inv,attachment,data){if(typeof data==='string'&&/^image\//i.test(attachment.contentType||''))Object.defineProperty(attachment,'inlineData',{value:data});inv.attachments.push(attachment)}
 function scanObj(inv,a,obj){const stack=[[obj,'$']];while(stack.length){const [o,path]=stack.pop();if(!o||typeof o!=='object')continue;
+ if(o.resourceType==='OperationOutcome')for(const issue of Array.isArray(o.issue)?o.issue:[]){const s=outcomeSeverity(issue?.severity);inv.outcomeIssueCounts[s]=(inv.outcomeIssueCounts[s]||0)+1}
  if(o.resourceType==='Bundle'){
   const t=Object.create(null),entries=Array.isArray(o.entry)?o.entry:[];for(const e of entries){const rt=e?.resource?.resourceType||'(none)';t[rt]=(t[rt]||0)+1}
   inv.bundles.push({attempt:a.key,path,type:o.type??null,total:o.total??null,entries:entries.length,resourceTypes:t});
-  if(path==='$')for(const l of Array.isArray(o.link)?o.link:[])if(l?.relation==='next'&&typeof l.url==='string')inv.nextLinks.push({attempt:a.key,url:l.url});}
+  for(const l of Array.isArray(o.link)?o.link:[])if(l?.relation==='next'&&typeof l.url==='string')inv.nextLinks.push({attempt:a.key,url:l.url});}
  if(o.resourceType==='DocumentReference')inv.documentReferences.push({attempt:a.key,path,id:o.id??null,status:o.status??null,date:o.date??null,type:o.type?.text??null});
  if(typeof o.reference==='string')inv.references.push({attempt:a.key,field:path+'.reference',reference:o.reference});
- if((typeof o.contentType==='string'||/(?:\.attachment|\.photo|\.presentedForm)(?:\[\d+\])?$/.test(path))&&(typeof o.url==='string'||typeof o.data==='string'))inv.attachments.push({attempt:a.key,field:path,contentType:o.contentType??null,url:o.url??null,inlineBase64Length:typeof o.data==='string'?o.data.length:null,size:o.size??null,title:o.title??null});
+ const data=typeof o.data==='string'?o.data:o.resourceType==='Binary'&&typeof o.content==='string'?o.content:null;
+ if((typeof o.contentType==='string'||/(?:\.attachment|\.photo|\.presentedForm|\.content)(?:\[\d+\])?$/.test(path))&&(typeof o.url==='string'||data!==null))addAttachment(inv,{attempt:a.key,field:path,contentType:o.contentType??null,url:o.url??null,inlineBase64Length:data===null?null:data.length,size:o.size??null,title:o.title??null},data);
  for(const [k,v] of Object.entries(o))if(v&&typeof v==='object')stack.push([v,Array.isArray(o)?`${path}[${k}]`:path+'.'+k]);}}
 const xmlChildren=(e,k)=>Array.from(e.children).filter(c=>c.localName===k),xmlChild=(e,k)=>xmlChildren(e,k)[0],xmlVal=(e,k)=>xmlChild(e,k)?.getAttribute('value');
 function xmlParse(t){const d=new DOMParser().parseFromString(t,'application/xml');if(!d.documentElement||d.documentElement.localName==='parsererror'||d.getElementsByTagNameNS('http://www.mozilla.org/newlayout/xml/parsererror.xml','parsererror').length)throw Error('XML could not be parsed');return d.documentElement}
@@ -697,28 +644,104 @@ function scanXML(inv,a,root){
   inv.bundles.push({attempt:a.key,path:'/Bundle',type:xmlVal(root,'type'),total:xmlVal(root,'total'),entries:entries.length,resourceTypes:t});
   for(const l of xmlChildren(root,'link'))if(xmlVal(l,'relation')==='next'&&xmlVal(l,'url'))inv.nextLinks.push({attempt:a.key,url:xmlVal(l,'url')});}
  const stack=[[root,'/'+root.localName]];while(stack.length){const [e,path]=stack.pop(),k=e.localName,r=e.getAttribute('value');
+  if(k==='OperationOutcome'&&e.namespaceURI==='http://hl7.org/fhir')for(const issue of xmlChildren(e,'issue')){const s=outcomeSeverity(xmlVal(issue,'severity'));inv.outcomeIssueCounts[s]=(inv.outcomeIssueCounts[s]||0)+1}
+  if(e!==root&&k==='Bundle'&&e.namespaceURI==='http://hl7.org/fhir')for(const l of xmlChildren(e,'link'))if(xmlVal(l,'relation')==='next'&&xmlVal(l,'url'))inv.nextLinks.push({attempt:a.key,url:xmlVal(l,'url')});
   if(k==='reference'&&(r||e.getAttribute('value')||e.getAttribute('reference')))inv.references.push({attempt:a.key,field:path,reference:r||e.getAttribute('reference')});
   if(k==='DocumentReference')inv.documentReferences.push({attempt:a.key,path,id:xmlVal(e,'id'),status:xmlVal(e,'status'),date:xmlVal(e,'date')});
-  if(k==='attachment'||k==='presentedForm'||k==='photo')inv.attachments.push({attempt:a.key,field:path,contentType:xmlVal(e,'contentType'),url:xmlVal(e,'url'),size:xmlVal(e,'size'),title:xmlVal(e,'title'),inlineBase64Length:xmlVal(e,'data')?.length??null});
+  const data=xmlVal(e,'data')??(k==='Binary'?xmlVal(e,'content'):undefined);
+  if(k==='attachment'||k==='presentedForm'||k==='photo'||(k==='content'||xmlChild(e,'contentType'))&&(xmlChild(e,'url')||data!==undefined))addAttachment(inv,{attempt:a.key,field:path,contentType:xmlVal(e,'contentType'),url:xmlVal(e,'url'),size:xmlVal(e,'size'),title:xmlVal(e,'title'),inlineBase64Length:data?.length??null},data);
   for(let i=e.children.length-1;i>=0;i--){const c=e.children[i];stack.push([c,`${path}/${c.localName}[${i+1}]`])}}
 }
-function decodeText(b,type){let charset=/charset\s*=\s*["']?([^;\s"']+)/i.exec(type||'')?.[1];if(!charset&&b[0]===255&&b[1]===254)charset='utf-16le';if(!charset&&b[0]===254&&b[1]===255)charset='utf-16be';return new TextDecoder(charset||'utf-8',{fatal:true}).decode(b)}
-async function analyze(a){const inv=inventory();if(a.contentType&&!/(json|xml|text\/plain|octet-stream)/i.test(a.contentType))throw Error('No structured reference scanner for '+a.contentType);const t=decodeText(await attBytes(a),a.contentType),v=t.trimStart();
- if(/json/i.test(a.contentType)||/^[\[{]/.test(v)){const o=JSON.parse(t);scanObj(inv,a,o);inv.providerWarnings=o?.resourceType==='OperationOutcome'&&Array.isArray(o.issue)&&o.issue.some(i=>['warning','error','fatal'].includes(i?.severity))||o?.resourceType==='Bundle'&&Array.isArray(o.entry)&&o.entry.some(e=>e?.resource?.resourceType==='OperationOutcome'&&Array.isArray(e.resource.issue)&&e.resource.issue.some(i=>['warning','error','fatal'].includes(i?.severity)));if(o?.resourceType)inv.resourceCount=o.resourceType==='Bundle'?(Array.isArray(o.entry)?o.entry.length:0):1}
- else if(/xml/i.test(a.contentType)||v.startsWith('<?xml')){const x=xmlParse(t);scanXML(inv,a,x);inv.providerWarnings=Array.from(x.getElementsByTagNameNS('http://hl7.org/fhir','OperationOutcome')).concat(x.localName==='OperationOutcome'?[x]:[]).some(e=>xmlChildren(e,'issue').some(i=>['warning','error','fatal'].includes(xmlVal(i,'severity'))));if(x.namespaceURI==='http://hl7.org/fhir')inv.resourceCount=x.localName==='Bundle'?xmlChildren(x,'entry').length:1}
+function textDecoder(b,type){let charset=/charset\s*=\s*["']?([^;\s"']+)/i.exec(type||'')?.[1];if(!charset&&b[0]===255&&b[1]===254)charset='utf-16le';if(!charset&&b[0]===254&&b[1]===255)charset='utf-16be';return new TextDecoder(charset||'utf-8',{fatal:true})}
+function decodeText(b,type){return textDecoder(b,type).decode(b)}
+function jsonRecordProjection(text){
+ JSON.parse(text);let i=0;const ws=()=>{while(/\s/.test(text[i]||'')&&i<text.length)i++};
+ function string(){const start=i++;while(i<text.length){if(text[i]==='\\'){i+=2;continue}if(text[i++]==='"')break}return JSON.parse(text.slice(start,i))}
+ function value(){ws();const start=i,c=text[i];
+  if(c==='"'){const v=string();return{start,end:i,v}}
+  if(c==='{'){i++;const members=[];ws();while(text[i]!=='}'){const start=i,key=string();ws();i++;const v=value();members.push({start,end:v.end,key,v});ws();if(text[i]!==',')break;i++;ws()}i++;return{start,end:i,members}}
+  if(c==='['){i++;const elements=[];ws();while(text[i]!==']'){elements.push(value());ws();if(text[i]!==',')break;i++;ws()}i++;return{start,end:i,elements}}
+  while(i<text.length&&!/[\s,\]}]/.test(text[i]))i++;return{start,end:i}}
+ const root=value(),ranges=[],severities={};let outcomes=0;
+ function member(n,k){const m=n?.members?.filter(x=>x.key===k)||[];if(m.length>1)throw Error('Ambiguous duplicate FHIR field');return m[0]?.v}
+ const type=n=>member(n,'resourceType')?.v;
+ function outcome(n){outcomes++;for(const issue of member(n,'issue')?.elements||[]){const s=outcomeSeverity(member(issue,'severity')?.v);severities[s]=(severities[s]||0)+1}}
+ function cut(items,removed){for(let j=0;j<items.length;){if(!removed.has(items[j])){j++;continue}const first=j;while(j<items.length&&removed.has(items[j]))j++;
+  ranges.push(j<items.length?[items[first].start,items[j].start]:first?[items[first-1].end,items[j-1].end]:[items[first].start,items[j-1].end])}}
+ function visit(n){
+  if(n.members){const removedMembers=new Set();for(const m of n.members)if(type(m.v)==='OperationOutcome'){removedMembers.add(m);outcome(m.v)}cut(n.members,removedMembers);
+   if(type(n)==='Bundle'){const entries=member(n,'entry')?.elements;
+    if(entries){const removed=new Set();for(const e of entries){const resource=member(e,'resource');if(type(resource)==='OperationOutcome'){removed.add(e);outcome(resource)}}
+     if(removed.size){cut(entries,removed);n.removedEntries=removed}}}
+   for(const m of n.members)if(!removedMembers.has(m)){if(m.key==='entry'&&n.removedEntries){for(const e of m.v.elements)if(!n.removedEntries.has(e))visit(e)}else visit(m.v)}
+  }else if(n.elements){const removed=new Set();for(const e of n.elements)if(type(e)==='OperationOutcome'){removed.add(e);outcome(e)}cut(n.elements,removed);n.removedElements=removed;for(const e of n.elements)if(!removed.has(e))visit(e)}}
+ if(type(root)==='OperationOutcome'){outcome(root);return{omit:true,outcomes,severities,modified:false}}
+ visit(root);for(const [start,end] of ranges.sort((a,b)=>b[0]-a[0]))text=text.slice(0,start)+text.slice(end);
+ const entries=type(root)==='Bundle'?member(root,'entry')?.elements:null;
+ return{text,omit:!!(root.removedEntries&&entries.length===root.removedEntries.size||root.elements?.length&&root.removedElements?.size===root.elements.length),outcomes,severities,modified:ranges.length>0}}
+function outcomeSeverity(s){return['fatal','error','warning','information','success'].includes(s)?s:'unknown'}
+function xmlRecordProjection(text){
+ const root=xmlParse(text),ns='http://hl7.org/fhir',severities={};let outcomes=0,modified=false,rootEmptied=false;
+ const isOutcome=e=>e?.namespaceURI===ns&&e.localName==='OperationOutcome';
+ function outcome(n){outcomes++;for(const issue of xmlChildren(n,'issue')){const s=outcomeSeverity(xmlVal(issue,'severity'));severities[s]=(severities[s]||0)+1}}
+ if(isOutcome(root)){outcome(root);return{omit:true,outcomes,severities,modified}}
+ function visit(e){
+  if(e.namespaceURI===ns&&e.localName==='Bundle'){const entries=xmlChildren(e,'entry');let removed=0;
+   for(const entry of entries){const resource=xmlChild(entry,'resource')?.firstElementChild;if(isOutcome(resource)){outcome(resource);entry.remove();removed++;modified=true}}
+   if(e===root&&removed&&removed===entries.length)rootEmptied=true}
+  for(const child of Array.from(e.children)){const wrapped=child.children.length===1&&isOutcome(child.firstElementChild);
+   if(isOutcome(child)||wrapped){outcome(wrapped?child.firstElementChild:child);child.remove();modified=true}else visit(child)}}
+ visit(root);return{text:modified?new XMLSerializer().serializeToString(root.ownerDocument):text,omit:rootEmptied,outcomes,severities,modified}}
+async function prepareRecordExport(run,attempts){
+ const summary={run:run.id,created:run.created,exported:now(),attempts:attempts.length,httpErrors:0,httpStatus:{},operationOutcomes:0,outcomeIssuesBySeverity:{},inputIssues:(run.issues||[]).length,networkFailures:0,incompleteTransfers:0,unprocessedResponses:0,unprocessedByStage:{storage:0,inspection:0},unsavedRecords:0,modifiedRecords:0,recordsIncluded:0,
+  note:'Original responses remain local. Record copies omit HTTP error responses and FHIR JSON/XML OperationOutcome resources. Messages in other successful response formats cannot reliably be distinguished from records. Modified Bundles may no longer match their original signatures or counts.'};
+ const records=[];
+ for(const [index,a] of attempts.entries()){
+  setStatus(`Preparing records: ${index+1}/${attempts.length}`);
+  if(a.status!==undefined){summary.httpStatus[a.status]=(summary.httpStatus[a.status]||0)+1;if(a.status>=400)summary.httpErrors++}
+  if(a.state==='network-failure')summary.networkFailures++;
+  if(a.bodyComplete===false)summary.incompleteTransfers++;
+  if(!a.file)continue;
+  let stage='storage';try{
+   const rescue=S.rescue.get(a.key),blob=rescue||await verifiedBlob(a),type=(a.contentType||blob.type||'').toLowerCase();
+   stage='inspection';
+   let prefix='';if(!type||/text\/plain|octet-stream/.test(type)){const head=new Uint8Array(await blob.slice(0,512).arrayBuffer());try{prefix=textDecoder(head,type).decode(head,{stream:true}).trimStart()}catch(e){if(!(e instanceof TypeError))throw e}}
+   const json=/json/.test(type)||/^[\[{]/.test(prefix),xml=/xml/.test(type)||/^(?:<\?xml\b|<(?:[A-Za-z_][\w.-]*:)?(?:Bundle|OperationOutcome)\b)/.test(prefix);
+   let projection=null;if(json||xml){const text=decodeText(new Uint8Array(await blob.arrayBuffer()),type);projection=json?jsonRecordProjection(text):xmlRecordProjection(text);
+    summary.operationOutcomes+=projection.outcomes;
+    for(const [severity,n] of Object.entries(projection.severities))summary.outcomeIssuesBySeverity[severity]=(summary.outcomeIssuesBySeverity[severity]||0)+n}
+   if(a.status>=400||projection?.omit)continue;
+   const output=projection?.modified?new Blob([projection.text],{type:type.replace(/;\s*charset\s*=\s*[^;]+/i,'')+'; charset=utf-8'}):blob;
+   records.push({a,blob:output,unsaved:!!rescue});summary.recordsIncluded++;if(projection?.modified)summary.modifiedRecords++;if(rescue)summary.unsavedRecords++;
+  }catch(e){summary.unprocessedResponses++;summary.unprocessedByStage[stage]++}
+ }
+ return{records,summary}}
+async function looksStructured(a){
+ if(/json|xml/i.test(a.contentType||''))return true;
+ const blob=S.rescue.get(a.key)||await storedBlob(a);let offset=0,decoder;
+ while(offset<blob.size){
+  const b=new Uint8Array(await blob.slice(offset,offset+65536).arrayBuffer());offset+=b.length;
+  if(!decoder)decoder=textDecoder(b,a.contentType);
+  let text;try{text=decoder.decode(b,{stream:offset<blob.size}).trimStart()}catch(e){if(e instanceof TypeError)return false;throw e}
+  if(text)return /^[\[{<]/.test(text);
+ }
+ return false;
+}
+async function analyze(a){const inv=inventory();const t=decodeText(await attBytes(a),a.contentType),v=t.trimStart();
+ if(/json/i.test(a.contentType)||/^[\[{]/.test(v)){const o=JSON.parse(t);scanObj(inv,a,o);if(o?.resourceType)inv.resourceCount=o.resourceType==='Bundle'?(Array.isArray(o.entry)?o.entry.length:0):1}
+ else if(/xml/i.test(a.contentType)||v.startsWith('<')){const x=xmlParse(t);scanXML(inv,a,x);if(x.namespaceURI==='http://hl7.org/fhir')inv.resourceCount=x.localName==='Bundle'?xmlChildren(x,'entry').length:1}
  else throw Error('No structured reference scanner for '+(a.contentType||'unidentified content'));return inv}
 async function scanRun(){
  if(!S.run)throw Error('No run selected');if(S.active)throw Error('Pause or stop the run first');const run=S.run;
  const ids=Array.from($('invRuns').selectedOptions,x=>x.value);if(!ids.length)ids.push(run.id);
  const inv={run:run.id,runs:ids,created:now(),note:'Derived from stored originals',...inventory(),outsideURLs:[]},attempts=[];let i=0;
  for(const id of ids)for(const a of id===run.id?S.atts:await Store.atts(id)){
-  attempts.push(a);if(a.status===undefined||!a.received||!a.file)continue;setStatus(`Scanning originals… ${++i}`);
+  attempts.push(a);if(!a.received||!a.file)continue;setStatus(`Scanning originals… ${++i}`);
   try{const x=await analyze(a);for(const k of Object.keys(inv))if(Array.isArray(inv[k])&&Array.isArray(x[k]))for(const item of x[k])inv[k].push(item)}catch(e){inv.unreadable.push({attempt:a.key,contentType:a.contentType,problem:msg(e)})}}
  inv.outsideURLs=outsideInventory(inv,attempts);if(S.run===run)S.inv=inv;return inv}
 function candidates(kind,inv=S.inv){
  if(!inv)return[];const out=new Map,img=c=>/^image\//i.test(c||'');
  const put=(p,field,accept)=>{if(p&&!out.has(p))out.set(p,{path:p,field,accept})};
- if(kind==='next')return[];
  if(kind==='links')for(const r of inv.references){const p=relPath(r.reference);if(p&&!/(^|\/)Binary\//i.test(p))put(p,r.field)}
  if(kind==='attachments'||kind==='pictures'){
   for(const t of inv.attachments)if(t.url&&img(t.contentType)===(kind==='pictures'))put(relPath(t.url),t.field,t.contentType);
@@ -730,21 +753,89 @@ async function submitFollowRequests(list,kind,par){
  if(S.active||S.starting)throw Error('Pause or stop the current run before adding follow requests');
  if(par.mode==='disk')await dirFor(par,'readwrite');
  const first=S.reqs.reduce((n,r)=>Math.max(n,+r.n||0),0)+1;
- const additions=list.map((r,i)=>({...r,key:par.id+'|'+String(first+i).padStart(6,'0'),run:par.id,n:first+i,method:r.method||'GET'}));
+ const additions=list.map((r,i)=>({...r,key:par.id+'|'+String(first+i).padStart(6,'0'),run:par.id,n:first+i,method:r.method??'GET'}));
  const updated={...par,prepared:(par.prepared??S.reqs.length)+additions.length};
  await Store.tx(['runs','requests'],t=>{t.objectStore('runs').put(updated);for(const r of additions)t.objectStore('requests').put(r)});
- S.run=updated;S.runs.set(updated.id,updated);S.reqs.push(...additions);S.inv=null;clearOutside();$('invInfo').textContent='';S.dirty=true;
+ S.run=updated;S.runs.set(updated.id,updated);S.reqs.push(...additions);S.inv=null;clearOutside();clearPictures();clearPages();$('invInfo').textContent='';S.dirty=true;
  setStatus(`Adding ${additions.length} ${kind} request(s) to ${updated.id}`);process(additions);
 }
-async function followKind(kind){const inv=await scanRun();$('invInfo').textContent=invText(inv);const list=candidates(kind,inv);if(!list.length){setStatus('No eligible references for '+kind);return}
+async function followKind(kind){const inv=await scanRun();$('invInfo').textContent=invText(inv);if(kind==='attachments'&&inv.outsideURLs.length)await showOutside(inv);
+ const list=candidates(kind,inv);if(!list.length){setStatus(inv.outsideURLs.length&&kind==='attachments'?'Outside URLs ready for review':'No eligible references for '+kind);return}
  const par=S.run,separate=$('followDestination').value==='separate',destination=separate?'a separate run':'the selected run '+par.id;
  if(!confirm(`${separate?'Create a separate run':'Add to '+destination} with ${list.length} GET request(s) (${kind}) from selected stored runs?`))return;
  await submitFollowRequests(list.map(l=>({...l,source:`Follow ${kind} from ${inv.runs.join(', ')}`})),kind,par)}
+let pictureGeneration=0,pictureURLs=[];
+function clearPictures(){pictureGeneration++;for(const u of pictureURLs)URL.revokeObjectURL(u);pictureURLs=[];$('picturePanel').hidden=true;$('pictureItems').replaceChildren();$('pictureSummary').textContent=''}
+async function showPictures(){
+ clearPictures();const generation=pictureGeneration,owner=S.run,inv=await scanRun();if(S.run!==owner||generation!==pictureGeneration)return;
+ const attempts=[];for(const id of inv.runs)attempts.push(...(id===owner.id?S.atts:await Store.atts(id)));
+ if(S.run!==owner||generation!==pictureGeneration)return;
+ $('invInfo').textContent=invText(inv);$('picturePanel').hidden=false;
+ const host=$('pictureItems'),other=document.createElement('details'),summary=document.createElement('summary'),otherItems=document.createElement('div');
+ let pictures=0,others=0;
+ function row(label,type,load){
+  const el=document.createElement('div'),text=document.createElement('div');el.className='pane';text.textContent=label;el.append(text);
+  const mediaType=(type||'').split(';')[0].trim().toLowerCase();
+  if(load&&mediaType.startsWith('image/')&&mediaType!=='image/svg+xml'){
+   const button=document.createElement('button'),result=document.createElement('div');button.textContent='View stored picture';
+   button.onclick=async()=>{button.disabled=true;try{const bytes=await load();if(generation!==pictureGeneration)return;const url=URL.createObjectURL(new Blob([bytes],{type}));pictureURLs.push(url);
+    const image=document.createElement('img');image.alt='Stored picture';image.style.maxWidth='100%';image.style.maxHeight='60vh';image.onerror=()=>{result.textContent='The browser cannot display this stored image format.'};image.src=url;result.replaceChildren(image)}
+    catch(e){result.textContent='Picture could not be opened: '+msg(e);button.disabled=false}};
+   el.append(button,result)}
+  else if(load&&mediaType==='image/svg+xml')el.append(' SVG preview is unavailable; the original is unchanged.');
+  return el}
+ for(const a of inv.attachments){
+  const photo=/(?:\.photo(?:\[\d+\])?|\/photo\[\d+\])$/.test(a.field||''),image=/^image\//i.test(a.contentType||'')||photo;
+  const label=`${a.attempt} · ${a.field} · ${a.contentType||'content type not supplied'}${a.title?' · '+a.title:''}${a.url?' · '+a.url:''}${a.inlineBase64Length!==null?' · embedded data':''}`;
+  const load=a.inlineData===undefined?null:async()=>Uint8Array.from(atob(a.inlineData),c=>c.charCodeAt(0));
+  if(image){host.append(row(label,a.contentType,load));pictures++}else{otherItems.append(row(label,a.contentType,null));others++}
+ }
+ for(const a of attempts)if(/^image\//i.test(a.contentType||'')){
+  host.append(row(`${a.key} · stored image response · ${a.contentType}${a.file?' · '+savedLocation(a):' · original unavailable'}`,a.contentType,a.file?()=>attBytes(a):null));pictures++}
+ if(others){summary.textContent=`Other or unclassified attachments (${others})`;other.append(summary,otherItems);host.append(other)}
+ $('pictureSummary').textContent=`${pictures} picture occurrence(s) and stored image response(s) · ${others} other or unclassified attachment(s) · ${inv.unreadable.length} original(s) unsupported or unreadable for structured scanning`;
+ if(inv.outsideURLs.length)await showOutside(inv);
+ setStatus('Pictures listed from stored responses; no links were requested');
+}
 /* ============ MANUAL REVIEW: provider-returned URLs; no credentials on requests ============ */
 function reviewURL(value,base){const u=new URL(value,base);if(!/^https?:$/.test(u.protocol)||u.username||u.password)throw Error('Not an HTTP(S) link without embedded credentials');return u.href}
+let pageChoices=[],pageGeneration=0;
+function clearPages(){pageGeneration++;pageChoices=[];$('pagesPanel').hidden=true;$('pagesItems').replaceChildren();$('pagesSummary').textContent=''}
+async function showPages(){
+ clearPages();const generation=pageGeneration,owner=S.run,inv=await scanRun();if(S.run!==owner||generation!==pageGeneration)return;
+ const attempts=[];for(const id of inv.runs)attempts.push(...(id===owner.id?S.atts:await Store.atts(id)));
+ if(S.run!==owner||generation!==pageGeneration)return;
+ const byKey=new Map(attempts.map(a=>[a.key,a])),origin=new URL(conn.p.base).origin;
+ $('invInfo').textContent=invText(inv);$('pagesPanel').hidden=false;
+ for(const link of inv.nextLinks){
+  const source=byKey.get(link.attempt),row=document.createElement('div'),label=document.createElement('label'),chk=document.createElement('input'),text=document.createElement('div');
+  row.className='pane';chk.type='checkbox';label.style.display='block';label.append(chk,' Select this continuation');row.append(label);
+  let url,problem;try{
+   if(!source?.responseURL&&!source?.url)throw Error('Original response URL is unavailable');
+   if(!link.url.trim())throw Error('Continuation URL is empty');
+   url=reviewURL(link.url,source.responseURL||source.url);
+  }catch(e){problem=msg(e)}
+  text.textContent=`${link.attempt}${source?.status!==undefined?' · HTTP '+source.status:''} · ${url||link.url}`;row.append(text);
+  if(problem){chk.disabled=true;const note=document.createElement('div');note.textContent='Cannot request: '+problem;row.append(note)}
+  else{const u=new URL(url),outsideReview=u.origin!==origin||u.protocol!=='https:';
+   if(outsideReview){const note=document.createElement('div');note.textContent='This request will not include the Cooper token.';row.append(note)}
+   pageChoices.push({chk,url,source,outsideReview,run:owner.id})}
+  $('pagesItems').append(row);
+ }
+ $('pagesSummary').textContent=`${inv.nextLinks.length} continuation occurrence(s) · ${inv.unreadable.length} original(s) unsupported or unreadable for structured scanning`;
+ setStatus('Continuation links listed; no pages were requested');
+}
+async function savePages(){
+ const par=S.run;if(!par||S.active||S.starting)throw Error('Select a finished run first');
+ const picked=pageChoices.filter(c=>c.chk.checked&&c.run===par.id);if(!picked.length)throw Error('Select one or more continuation links first');
+ const separate=$('followDestination').value==='separate',destination=separate?'a separate run':'the selected run '+par.id;
+ if(!confirm(`Request these ${picked.length} selected continuation page(s) in ${destination}? Custom headers are not forwarded. Links on another origin or HTTP will not receive the Cooper token.`))return;
+ const list=picked.map(c=>({path:c.url,method:'GET',outsideReview:c.outsideReview,source:'Manual continuation',field:'Bundle.link.next',parentAttempt:c.source.key,purpose:'Selected continuation page'}));
+ await submitFollowRequests(list,'continuation',par);
+}
 function outsideInventory(inv,attempts){
- const map=new Map(),byKey=new Map(attempts.map(a=>[a.key,a])),byURL=new Map(),base=new URL(conn.p.base),root=base.pathname.replace(/\/$/,'');
- const inside=u=>u.protocol==='https:'&&u.origin===base.origin&&(u.pathname===root||u.pathname.startsWith(root+'/'))&&!u.hash;
+ const map=new Map(),byKey=new Map(attempts.map(a=>[a.key,a])),byURL=new Map(),base=new URL(conn.p.base);
+ const inside=u=>u.protocol==='https:'&&u.origin===base.origin;
  for(const a of attempts){for(const key of new Set([a.url,a.responseURL].filter(Boolean))){let l=byURL.get(key);if(!l)byURL.set(key,l=[]);l.push(a)}}
  function add(item,raw,type){if(typeof raw!=='string'||!raw.trim()||/^(#|urn:|data:)/i.test(raw.trim()))return;
   const a=byKey.get(item.attempt);let url=null,problem=null;
@@ -755,7 +846,7 @@ function outsideInventory(inv,attempts){
   }catch(e){if(!/^[a-z][a-z0-9+.-]*:|^\/\//i.test(raw))return;problem=msg(e)}
   const k=url||raw;let itemOut=map.get(k);if(!itemOut){itemOut={url,problem,sources:[],attempts:[]};map.set(k,itemOut)}
   const prior=url?byURL.get(url)||[]:[];
-  if(!itemOut.attempts.length)itemOut.attempts=prior.map(p=>({attempt:p.key,status:p.status??null,state:p.state,file:p.file?savedLocation(p):null,saved:!!(p.bodyComplete&&p.verified&&!p.missing&&p.status>=200&&p.status<300)}));
+  if(!itemOut.attempts.length)itemOut.attempts=prior.map(p=>({attempt:p.key,status:p.status??null,state:p.state,file:p.file?savedLocation(p):null,saved:!!(p.bodyComplete&&p.verified&&!p.missing)}));
   itemOut.sources.push({attempt:item.attempt,raw,type,field:item.field??null,contentType:item.contentType??null,title:item.title??null});
  }
  for(const l of inv.nextLinks)add(l,l.url,'Continuation');
@@ -765,8 +856,8 @@ function outsideInventory(inv,attempts){
 }
 let outsideChoices=[];
 function clearOutside(){outsideChoices=[];$('outsidePanel').hidden=true;$('outsideItems').replaceChildren();$('outsideSummary').textContent=''}
-async function showOutside(){
- const owner=S.run,inv=await scanRun();if(S.run!==owner)return;clearOutside();$('outsidePanel').hidden=false;
+async function showOutside(existing){
+ const owner=S.run,inv=existing||await scanRun();if(S.run!==owner)return;clearOutside();$('outsidePanel').hidden=false;
  $('invInfo').textContent=invText(inv);$('outsideSummary').textContent=`${inv.outsideURLs.length} URL(s) — ${inv.outsideURLs.filter(x=>x.attempts.some(a=>a.saved)).length} already saved in the selected runs`;
  for(const x of inv.outsideURLs){const row=document.createElement('div'), label=document.createElement('label'), chk=document.createElement('input'),url=document.createElement('div'),source=document.createElement('div');row.className='pane';chk.type='checkbox';chk.disabled=!x.url;label.style.display='block';label.append(chk,' Select for a separate download');row.append(label);
   url.textContent=x.url||x.sources[0].raw;row.append(url);
@@ -786,8 +877,8 @@ async function saveOutside(){
 }
 /* ============ VIEWER (read-only) ============ */
 const TEXTY=/json|xml|text|html|rtf|javascript|csv|tsv|hl7/i;let showToken=0,shownItem=null,shownKey='';
-function head(i){const a=i.a;if(!a)return`${i.req.method||'GET'} ${i.req.path}`+(i.req.body?`\nBody: ${i.req.body}`:'')+'\nNot attempted';
- return`${a.method||'GET'} ${a.path}`+(a.body?`\nBody: ${a.body}`:'')+`\n${a.url||''}\nAttempt ${a.no} · ${a.state}`+(a.status!==undefined?` · HTTP ${a.status} ${a.statusText||''} · ${a.bodyComplete?'Body complete':'Body INCOMPLETE'} · ${a.verified&&!a.missing?'Storage verified':'NOT verified'} · ${a.received??0} bytes`:'')+(a.note?`\nNote: ${a.note}`:'')+(a.error?`\nError: ${a.error}`:'')+(a.storageError?`\nStorage error: ${a.storageError}`:'')+(a.filenameNote?`\nFilename only: ${a.filenameNote}`:'')}
+function head(i){const a=i.a;if(!a)return`${i.req.method??'GET'} ${i.req.path}`+(i.req.body?`\nBody: ${i.req.body}`:'')+'\nNot attempted';
+ return`${a.method??'GET'} ${a.path}`+(a.body?`\nBody: ${a.body}`:'')+`\n${a.url||''}\nAttempt ${a.no} · ${a.state}`+(a.status!==undefined?` · HTTP ${a.status} ${a.statusText||''} · ${a.bodyComplete?'Body complete':'Body INCOMPLETE'} · ${a.verified&&!a.missing?'Storage verified':'NOT verified'} · ${a.received??0} bytes`:'')+(a.note?`\nNote: ${a.note}`:'')+(a.error?`\nError: ${a.error}`:'')+(a.storageError?`\nStorage error: ${a.storageError}`:'')+(a.filenameNote?`\nFilename only: ${a.filenameNote}`:'')}
 async function showItem(i){
  const tkn=++showToken;shownItem=i;shownKey=i.a?.key+'|'+i.a?.state;$('qTop').textContent=head(i);const a=i.a;
  if(!a||!a.file){$('aBot').textContent='';return}
@@ -809,28 +900,27 @@ function tokenTimeLeft(){
 }
 function render(){
  $('topToken').textContent=tokenTimeLeft();
+ $('topConn').textContent=conn.state();$('auth').textContent=conn.state();
  if(!S.dirty)return;S.dirty=false;
  const {c,codes}=counts(S.reqs,S.atts);
- const classes=statusTable(codes).cls;
- $('topConn').textContent=conn.state();
  $('topRun').textContent=S.active?(S.stopped?'Stopping':S.paused?'Pausing':'Sending'):S.paused?'Paused':S.stopped?'Stopped':S.run?'Idle':'Ready';
  $('topQueued').textContent=(S.queued||0).toLocaleString();
  $('topSending').textContent=(c['In progress']||0).toLocaleString();
  $('topSent').textContent=(c['Network attempts sent']||0).toLocaleString();
- for(const [g,id] of [['2xx','top2xx'],['3xx','top3xx'],['4xx','top4xx'],['5xx','top5xx']])$(id).textContent=(classes[g]||0).toLocaleString();
  $('counts').replaceChildren(...Object.entries(c).map(([k,v])=>{const d=document.createElement('div');d.className='c';d.textContent=k;const b=document.createElement('b');b.textContent=v.toLocaleString();d.append(b);return d}));
- {const {all,cls}=statusTable(codes);const host=$('codes');host.replaceChildren();
-  const card=(t,v,hot)=>{const d=document.createElement('div');d.className='c';d.style.opacity=v?1:.5;if(hot&&v)d.style.borderColor='#c0392b';d.textContent=t;const b=document.createElement('b');b.textContent=v.toLocaleString();d.append(b);host.append(d)};
-  for(const g of ['2xx','3xx','4xx','5xx'])card('All '+g,cls[g]||0,g[0]>='4');
-  for(const [k,v] of Object.entries(all).sort((a,b)=>a[0]-b[0]))card('HTTP '+k+(KNOWN[k]?' '+KNOWN[k]:''),v,k>=400)}
- $('auth').textContent=conn.state();
- let l=items();if($('filter').value==='problems')l=l.filter(i=>i.a&&isProblem(i.a));
+ {const host=$('codes');host.replaceChildren();
+  for(const [k,v] of Object.entries(codes).sort((a,b)=>a[0]-b[0])){const d=document.createElement('div'),b=document.createElement('b');d.className='c';d.textContent='HTTP '+k;b.textContent=v.toLocaleString();d.append(b);host.append(d)}}
+ const activity=[];for(const r of S.reqs)if(r.field==='Bundle.link.next'){
+  const attempts=S.byReq.get(r.key)||[];if(!attempts.length)activity.push(`#${r.n} · queued · ${r.path}`);
+  else for(const a of attempts)activity.push(`#${r.n}.${a.no} · ${a.state}${a.status===undefined?'':' · HTTP '+a.status} · ${r.path}`)}
+ $('pageActivity').textContent=activity.length?activity.join('\n'):'No continuation requests yet.';
+ let l=items();
  const q=$('search').value.trim().toLowerCase();if(q)l=l.filter(i=>(i.req.path+' '+(i.a?.status??'')+' '+(i.a?.state??'queued')).toLowerCase().includes(q));
  const pages=Math.max(1,Math.ceil(l.length/PAGE));if($('follow').checked)S.page=pages-1;S.page=Math.min(Math.max(0,S.page),pages-1);
  $('pageInfo').textContent=`page ${S.page+1}/${pages} · ${l.length} entries`;
  const host=$('list');host.replaceChildren();
  for(const i of l.slice(S.page*PAGE,(S.page+1)*PAGE)){const d=document.createElement('div');const a=i.a;d.className='row'+(S.sel&&S.sel.req===i.req&&S.sel.a===a?' sel':'');
-  const s=document.createElement('span');s.className=a&&isProblem(a)?'bad':'ok';s.textContent=a?(a.status??a.state):'queued';
+  const s=document.createElement('span');s.textContent=a?(a.status??a.state):'queued';
   d.append(`#${i.req.n}${a&&a.no>1?'.'+a.no:''} `,s,` ${a?a.state:''} · ${i.req.path}`);
   d.onclick=()=>{S.sel=i;$('follow').checked=false;S.dirty=true};host.append(d)}
  if($('follow').checked)host.scrollTop=host.scrollHeight;
@@ -839,7 +929,7 @@ setInterval(()=>{try{render()}catch(e){setStatus('Display error: '+msg(e))}},400
 
 /* ============ UI WIRING ============ */
 async function loadRun(id){
- clearOutside();S.inv=null;$('invInfo').textContent='';S.run=S.runs.get(id)||null;S.reqs=S.run?(await Store.reqs(id)).sort((a,b)=>a.n-b.n):[];S.atts=S.run?(await Store.atts(id)).sort((a,b)=>a.key<b.key?-1:1):[];
+ clearOutside();clearPictures();clearPages();S.inv=null;$('invInfo').textContent='';S.run=S.runs.get(id)||null;S.reqs=S.run?(await Store.reqs(id)).sort((a,b)=>a.n-b.n):[];S.atts=S.run?(await Store.atts(id)).sort((a,b)=>a.key<b.key?-1:1):[];
  S.byReq=new Map;for(const a of S.atts){if(!S.byReq.has(a.reqKey))S.byReq.set(a.reqKey,[]);S.byReq.get(a.reqKey).push(a)}
  for(const l of S.byReq.values())l.sort((a,b)=>a.no-b.no);
  S.sel=null;shownItem=null;showToken++;S.queued=0;$('qTop').textContent='';$('aBot').textContent='';S.page=0;S.dirty=true}
@@ -851,34 +941,34 @@ for(const [k,label] of Object.entries(names)){const l=document.createElement('la
 function guard(fn){return async()=>{try{await fn();S.dirty=true}catch(e){setStatus('Error: '+msg(e))}}}
 $('bDisc').onclick=guard(async()=>{const e=await conn.discover();for(const [i,k] of Object.keys(names).entries())$('connFields').children[i].querySelector('input').value=conn.p[k];setStatus('Endpoints discovered'+(e.length?' (notes: '+e.join('; ')+')':''))});
 $('bLogin').onclick=guard(()=>conn.login());
-$('bRenew').onclick=guard(async()=>{await conn.renew();setStatus('Token renewed')});
 $('bLogout').onclick=guard(()=>{conn.logout();setStatus('Logged out locally')});
 $('bRun').onclick=guard(startRun);
 $('bPause').onclick=guard(()=>{S.paused=true;setStatus('Pausing after current transfers finish…')});
 $('bResume').onclick=guard(async()=>{if(!S.run)throw Error('No run selected');if(S.run.mode==='disk')await dirFor(S.run,'readwrite');const p=pending();if(!p.length){setStatus('Nothing left to send');return}setStatus('Running');process(p)});
-$('bRetry').onclick=guard(async()=>{if(!S.run)throw Error('No run selected');if(S.run.mode==='disk')await dirFor(S.run,'readwrite');const f=failed();if(!f.length){setStatus('No failed requests to retry');return}setStatus(`Retrying ${f.length} failed request(s) as new attempts`);process(f)});
 $('bStop').onclick=guard(()=>{S.stopped=true;for(const c of S.ctl)c.abort('Stopped by user');setStatus('Stopping…')});
 $('bDel').onclick=guard(async()=>{if(S.active)throw Error('Stop the run first');if(!S.run||!confirm('Delete '+S.run.id+' and all its stored responses?'))return;
  await Store.delRun(S.run.id,S.reqs,S.atts);S.runs.delete(S.run.id);const last=[...S.runs.keys()].sort().at(-1);await loadRun(last);await refreshRuns()});
-$('invRuns').onchange=()=>{S.inv=null;$('invInfo').textContent='';clearOutside()};
+$('invRuns').onchange=()=>{S.inv=null;$('invInfo').textContent='';clearOutside();clearPictures();clearPages()};
+$('fPages').onclick=guard(showPages);$('bPagesSave').onclick=guard(savePages);
 $('fOutside').onclick=guard(showOutside);$('bOutsideSave').onclick=guard(saveOutside);
 $('bInv').onclick=guard(async()=>{$('invInfo').textContent=invText(await scanRun());setStatus('Scan finished')});
 $('bInvSave').onclick=guard(async()=>{const inv=S.inv||await scanRun();saveBlob(new Blob([JSON.stringify(inv,null,2)],{type:'application/json'}),S.run.id+'_Inventory.json')});
-for(const [id,k] of [['fLinks','links'],['fAtt','attachments'],['fPic','pictures']])$(id).onclick=guard(()=>followKind(k));
-$('bPdfR').onclick=guard(()=>makeReports(['review']));$('bPdfE').onclick=guard(()=>makeReports(['errors']));
+for(const [id,k] of [['fLinks','links'],['fAtt','attachments'],['fPicFollow','pictures']])$(id).onclick=guard(()=>followKind(k));
+$('fPic').onclick=guard(showPictures);
+$('bPdfR').onclick=guard(makeResponsesReport);
 $('ptId').value=localStorage.getItem('MRD-pt')||'';$('ptId').onchange=()=>localStorage.setItem('MRD-pt',$('ptId').value.trim());
 $('bClearInput').onclick=guard(async()=>{$('input').value='';showIssues(await sources());setStatus('Request input cleared; loaded files remain')});
 $('bFixLen').onclick=guard(fixLengthFlags);
 $('bVerify').onclick=guard(verifyAll);$('bRescue').onclick=guard(retryRescue);
 $('bFolder').onclick=guard(async()=>{if(!window.showDirectoryPicker)throw Error('This browser has the folder API disabled (Brave: brave://flags/#file-system-access-api)');S.dir=await showDirectoryPicker({mode:'readwrite'});setStatus('Disk folder: '+S.dir.name)});
 $('bPrep').onclick=guard(async()=>showIssues(await sources()));
-$('filter').onchange=()=>{S.page=0;S.dirty=true};$('search').oninput=()=>{S.page=0;S.dirty=true};
+$('search').oninput=()=>{S.page=0;S.dirty=true};
 $('bPrev').onclick=()=>{$('follow').checked=false;S.page--;S.dirty=true};$('bNext').onclick=()=>{$('follow').checked=false;S.page++;S.dirty=true};
 $('follow').onchange=()=>S.dirty=true;
 $('bCopy').onclick=guard(async()=>{const a=shownItem?.a;if(!a)throw Error('Select a stored response');const b=await attBytes(a);await navigator.clipboard.writeText(decodeText(b,a.contentType))});
 $('bSave').onclick=guard(async()=>{const a=shownItem?.a;if(!a?.file)throw Error('Select a stored response first');
  const b=await verifiedBlob(a);saveBlob(b,a.file)});
-for(const [kind,label,text] of [['complete','Complete_run','Complete run'],['originals','Originals','Originals only'],['questions','Questions','Questions only'],['qa','Questions_and_answers','Questions and answers'],['errors','Errors','Errors only'],['new','New_records','New records only']]){
+for(const [kind,label,text] of [['complete','Records_and_summary','Records and summary'],['originals','Records','Records only'],['questions','Questions','Questions only'],['qa','Questions_and_records','Questions and records'],['new','New_records','New records only']]){
  const b=document.createElement('button');b.textContent=text;b.onclick=guard(()=>download(kind,label));$('dl').append(b)}
 const addFiles=async list=>{for(const f of list)S.sources.push({name:f.webkitRelativePath||f.name,text:await f.text(),original:f});$('fileInfo').textContent=S.sources.length+' file(s) loaded; each is parsed separately'};
 $('files').onchange=guard(()=>addFiles($('files').files));$('dir').onchange=guard(()=>addFiles($('dir').files));
