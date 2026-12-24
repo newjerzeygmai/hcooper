@@ -83,8 +83,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px/1.55 ui-monos
 <main>
 <details open><summary>1 · Connection</summary>
 <div class="fields" id="connFields"></div>
-<div class="bar"><button id="bDisc">Discover endpoints</button><button id="bLogin">Login</button><button id="bLogout">Logout</button><span id="auth"></span></div>
-<div class="muted">Token renewal is disabled. Log in manually when a new token is needed. The countdown uses the lifetime supplied by the token endpoint, measured locally from receipt.</div></details>
+<div class="bar"><button id="bDisc">Discover / Refresh</button><button id="bLogin">Login</button><button id="bLogout">Logout</button><button id="bOpenExplorer">Open FHIR Explorer</button><span id="auth"></span></div>
+<div class="muted">The FHIR version is informational; the base URL determines the server. The redirect URI must be registered with the provider and return to this app on the same origin. File-opened apps may not support OAuth redirects in your browser. Existing saved scopes remain until changed. Token renewal is disabled; the countdown uses the provider's stated lifetime.</div>
+<div class="muted">Discovery fills empty authorization and token endpoints, preserves existing values and scopes, and reports differences. Advertised scopes may not be exhaustive; you can type any requested scopes.</div>
+<div class="muted">To open the isolated FHIR Explorer, start its VS Code window first, run <b>FHIR Explorer: Prepare downloader pairing</b> from the Command Palette, and copy its one-time code. Select Open FHIR Explorer and paste the code. Pair before a download or after it has paused or finished; afterward, Explorer can manage its own settings and authorization independently.</div>
+<details><summary>Discovery information</summary>
+<div class="bar"><button id="bDiscoverySave">Save discovery</button><label>Saved discovery <select id="savedDiscovery"><option value="">No saved discoveries</option></select></label><button id="bDiscoveryLoad">Load saved discovery</button>
+<label>Import discovery files <input type="file" id="discoveryFiles" multiple accept=".json,.xml,application/json,application/xml,text/xml"></label><button id="bDiscoveryExport">Export discovery</button></div>
+<div class="muted">Saved discoveries are local to this browser profile and associated with the exact base URL and FHIR version. Clearing browser data can remove them; export a backup. Loading or importing never changes connection settings or scopes. Import SMART JSON or FHIR metadata JSON/XML; unzip exported discovery archives before importing. Retrieval dates for standalone imports are unknown.</div>
+<pre id="discoveryInfo">Not discovered yet.</pre>
+<label>Manual notes (stored locally, not sent)<textarea id="discoveryNotes" placeholder="Optional provider information; do not enter secrets"></textarea></label></details>
+<details open><summary>Authorization results</summary><div>Time remaining: <strong id="authRemaining">—</strong></div><pre id="authResults">Not logged in.</pre></details>
+</details>
 
 <section><h2>2 · Requests — exact explicit paths and text bodies</h2>
 <div class="bar"><label>Patient ID (PT) <input id="ptId" style="width:min(560px,90vw)" placeholder="paste the long patient ID once" spellcheck="false" autocomplete="off"></label><label><input id="usePt" type="checkbox"> Fill standalone PT markers in JSON</label></div>
@@ -99,8 +109,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px/1.55 ui-monos
 <div class="bar"><label>Run <select id="runSel"></select></label><button id="bDel">Delete run</button><button id="bVerify">Verify storage</button><button id="bFixLen">Fix length-only "incomplete" records</button><button id="bRescue">Retry saving unsaved bytes</button></div>
 <div class="pane"><h3>Downloads for selected run</h3><div class="bar" id="dl"></div>
 <div class="bar"><button id="bPdfR">Medical records PDF</button>
-<label><input type="checkbox" id="stream"> Stream ZIP straight to a file when the browser allows it</label></div>
-<div class="muted">Record downloads omit HTTP errors and FHIR JSON/XML OperationOutcome resources. Messages in other successful response formats cannot reliably be distinguished from records. The run summary contains counts; original responses remain available in the local viewer. Modified record copies may not match the original signatures or counts.</div></div>
+<label><input type="checkbox" id="stream"> Stream ZIP straight to a file when the browser allows it</label>
+<label><input type="checkbox" id="autoOrganize"> Automatically organize copies after downloading</label>
+<button id="bCollection">Choose collection parent folder</button><button id="bOrganize">Organize saved originals</button><span id="collectionFolder">No collection folder chosen</span></div>
+<div class="muted">Record ZIPs omit HTTP errors and standalone FHIR JSON/XML OperationOutcome resources; included responses retain their original bytes, including any Bundle warnings. Messages in other successful response formats cannot reliably be distinguished from records. The run summary contains counts; originals remain available in the local viewer.</div></div>
+<div class="muted">Optional organization copies verified originals into Cooper Collection inside the chosen parent folder; it needs additional disk space. Originals and existing ZIPs remain unchanged. The folder selection is remembered when browser permissions allow. If permission expires, choose the folder again.</div>
+<pre id="organizationInfo">No organized collection created yet.</pre>
 <div id="counts"></div><div id="codes" class="bar"></div></section>
 
 <section><h2>4 · Follow (manual, GET only, from the selected run)</h2>
@@ -161,28 +175,71 @@ function exactRequestURL(raw,base){
  return u.href;
 }
 /* ============ CONNECTION: manual login and authorization. ============ */
+const discovery={current:null,busy:false};
+function discoveryAssociation(){
+ const base=conn.p.base,version=conn.p.version;
+ if(!base||!version)throw Error('Enter the FHIR base URL and version first');
+ let u;try{u=new URL(base)}catch(e){throw Error('The FHIR base URL is not valid: '+msg(e))}
+ if(!['http:','https:'].includes(u.protocol))throw Error('The FHIR base URL must use HTTP or HTTPS');
+ return{base,version};
+}
+function sameDiscoveryAssociation(a,b){return a.base===b.base&&a.version===b.version}
+async function discoveryText(doc){const bytes=new Uint8Array(await doc.body.arrayBuffer());return textDecoder(bytes,doc.contentType).decode(bytes)}
+async function showDiscovery(record,{endpoint,errors=[],requireAssociation=false}={}){
+ const notes=errors,documents=[],list=v=>Array.isArray(v)?v:[];let advertisedScopes=[];
+ const retrieved=doc=>doc?.retrievedAt?doc.retrievedAt+' ('+new Date(doc.retrievedAt).toLocaleString()+')':'Unknown'+(doc?.importedAt?' (imported)':'');
+ documents.push(`Base URL: ${record.base}\nFHIR version: ${record.version}\nSMART retrieved: ${retrieved(record.smart)}\nFHIR metadata retrieved: ${retrieved(record.fhir)}`);
+ for(const [kind,label] of [['smart','SMART configuration'],['fhir','FHIR metadata']]){
+  const doc=record[kind];if(!doc){documents.push(label+': not available');continue}
+  try{
+   const text=await discoveryText(doc),summaryIndex=documents.length;
+   documents.push(`Complete ${label} (${doc.responseURL||doc.requestURL||doc.sourceFile||'imported file'}):\n${text}`);
+   if(kind==='smart'){
+    const x=JSON.parse(text);if(!x||typeof x!=='object'||Array.isArray(x))throw Error('Expected a JSON object');
+    advertisedScopes=list(x.scopes_supported).filter(s=>typeof s==='string');
+    if(endpoint){endpoint('authorization',x.authorization_endpoint);endpoint('tokenEndpoint',x.token_endpoint)}
+   }else if(text.trim().startsWith('<')){
+    const root=xmlParse(text),resources=xmlChildren(root,'rest').flatMap(rest=>xmlChildren(rest,'resource').map(resource=>({type:xmlVal(resource,'type'),interactions:xmlChildren(resource,'interaction').map(i=>xmlVal(i,'code')),searchParameters:xmlChildren(resource,'searchParam').map(i=>({name:xmlVal(i,'name'),type:xmlVal(i,'type'),definition:xmlVal(i,'definition')})),include:xmlChildren(resource,'searchInclude').map(i=>i.getAttribute('value')),reverseInclude:xmlChildren(resource,'searchRevInclude').map(i=>i.getAttribute('value'))})));
+    documents.splice(summaryIndex,0,'FHIR version: '+(xmlVal(root,'fhirVersion')||'Not advertised')+'\nResources and supported operations:\n'+JSON.stringify(resources,null,2));
+    if(endpoint)for(const rest of xmlChildren(root,'rest'))for(const sec of xmlChildren(rest,'security'))for(const outer of xmlChildren(sec,'extension'))for(const e of xmlChildren(outer,'extension')){const name=e.getAttribute('url');if(name==='authorize')endpoint('authorization',xmlVal(e,'valueUri'));if(name==='token')endpoint('tokenEndpoint',xmlVal(e,'valueUri'))}
+   }else{
+    const x=JSON.parse(text);if(!x||typeof x!=='object'||Array.isArray(x))throw Error('Expected a JSON object');
+    const resources=list(x.rest).flatMap(rest=>list(rest.resource).map(resource=>({type:resource.type,interactions:list(resource.interaction).map(i=>i.code),searchParameters:list(resource.searchParam),include:list(resource.searchInclude),reverseInclude:list(resource.searchRevInclude)})));
+    documents.splice(summaryIndex,0,'FHIR version: '+(x.fhirVersion||'Not advertised')+'\nResources and supported operations:\n'+JSON.stringify(resources,null,2));
+    if(endpoint)for(const rest of list(x.rest))for(const outer of list(rest.security?.extension))for(const e of list(outer.extension)){if(e.url==='authorize')endpoint('authorization',e.valueUri);if(e.url==='token')endpoint('tokenEndpoint',e.valueUri)}
+   }
+  }catch(e){notes.push(label+': '+msg(e))}
+ }
+  if(requireAssociation&&!sameDiscoveryAssociation(record,conn.p))throw Error('The connection changed while loading discovery; no discovery was loaded');
+  renderAdvertisedScopes(sameDiscoveryAssociation(record,conn.p)?advertisedScopes:[]);
+ $('discoveryInfo').textContent=documents.join('\n\n')+(notes.length?'\n\nNotes:\n'+notes.join('\n'):'');
+ return notes;
+}
 const conn={
- p:{base:'https://epicproxy.et0578.epichosted.com/FHIRProxy/api/FHIR/R4',client:'29cf1ed3-66d6-41b0-a8b1-7c37567c1631',scope:'openid fhirUser patient/*.rs',authorization:'',tokenEndpoint:'',accept:'*/*'},
- tok:null,exp:null,
- load(){try{Object.assign(this.p,JSON.parse(localStorage.getItem('MRD-profile')||'{}'));const t=JSON.parse(sessionStorage.getItem('MRD-token')||'null');if(t){this.tok=t.tok;this.exp=t.exp}}catch(e){this.loadError=msg(e)}},
+ p:{base:'https://epicproxy.et0578.epichosted.com/FHIRProxy/api/FHIR/R4',version:'R4',client:'29cf1ed3-66d6-41b0-a8b1-7c37567c1631',scope:'',redirectUri:'',authorization:'',tokenEndpoint:'',capabilityUrl:'',smartUrl:'',accept:'*/*'},
+ tok:null,exp:null,requestedScope:null,
+ load(){try{Object.assign(this.p,JSON.parse(localStorage.getItem('MRD-profile')||'{}'));const t=JSON.parse(sessionStorage.getItem('MRD-token')||'null');if(t){this.tok=t.tok;this.exp=t.exp;this.requestedScope=t.requestedScope??null}}catch(e){this.loadError=msg(e)}},
  save(){localStorage.setItem('MRD-profile',JSON.stringify(this.p))},
- keep(){sessionStorage.setItem('MRD-token',JSON.stringify({tok:this.tok,exp:this.exp}))},
- redirect(){return location.origin+location.pathname},
+ keep(){sessionStorage.setItem('MRD-token',JSON.stringify({tok:this.tok,exp:this.exp,requestedScope:this.requestedScope}))},
+ redirect(){return this.p.redirectUri||(location.protocol==='file:'?location.href.split(/[?#]/)[0]:location.origin+location.pathname)},
  url(path){return exactRequestURL(path,this.p.base)},
  async discover(){
-  const base=this.p.base.replace(/\/$/,''),errs=[];
-  try{const r=await fetch(base+'/.well-known/smart-configuration');if(!r.ok)throw Error('HTTP '+r.status);const x=await r.json();
-   if(x.authorization_endpoint)this.p.authorization=x.authorization_endpoint;if(x.token_endpoint)this.p.tokenEndpoint=x.token_endpoint}catch(e){errs.push('smart-configuration: '+msg(e))}
-  if(!this.p.authorization||!this.p.tokenEndpoint){
-   try{const r=await fetch(base+'/metadata');if(!r.ok)throw Error('HTTP '+r.status);const x=await r.json();
-    for(const rs of x.rest??[])for(const e1 of rs.security?.extension??[])for(const e of e1.extension??[]){if(e.url==='authorize')this.p.authorization=e.valueUri;if(e.url==='token')this.p.tokenEndpoint=e.valueUri}}catch(e){errs.push('metadata: '+msg(e))}}
-  this.save();if(!this.p.authorization||!this.p.tokenEndpoint)throw Error('Discovery incomplete — '+errs.join('; '));
-  return errs},
+  const profile={...this.p},base=profile.base.replace(/\/$/,''),errs=[],record={base:profile.base,version:profile.version,smart:null,fhir:null};
+  const get=async(url,accept)=>{const r=await fetch(url,{headers:{Accept:accept}});if(!r.ok)throw Error('HTTP '+r.status);const body=await r.blob();return{body,requestURL:url,responseURL:r.url||url,status:r.status,headers:[...r.headers],contentType:r.headers.get('content-type')||'',retrievedAt:now(),source:'network'}};
+  try{record.smart=await get(profile.smartUrl||base+'/.well-known/smart-configuration','application/json')}catch(e){errs.push('SMART configuration: '+msg(e))}
+  try{record.fhir=await get(profile.capabilityUrl||base+'/metadata','application/fhir+json, application/json, application/fhir+xml, application/xml')}catch(e){errs.push('FHIR metadata: '+msg(e))}
+  discovery.current=record;
+  const same=sameDiscoveryAssociation(record,this.p);
+  if(!same)errs.push('Connection changed during discovery; discovered endpoints were not applied.');
+  const endpoint=same?(field,value)=>{if(!sameDiscoveryAssociation(record,this.p)){if(!errs.includes('Connection changed during discovery; discovered endpoints were not applied.'))errs.push('Connection changed during discovery; discovered endpoints were not applied.');return}if(!value)return;if(typeof value!=='string'){errs.push(field+' advertised with an invalid value');return}if(!this.p[field])this.p[field]=value;else if(this.p[field]!==value)errs.push(field+' differs from discovery; existing value retained. Advertised: '+value)}:null;
+  const notes=await showDiscovery(record,{endpoint,errors:errs});
+  this.save();
+  return notes},
  async login(){
   if(!this.p.authorization||!this.p.tokenEndpoint)throw Error('Discover or enter the endpoints first');
   this.save();const state=b64u(crypto.getRandomValues(new Uint8Array(24))),verifier=b64u(crypto.getRandomValues(new Uint8Array(48)));
   const challenge=b64u(new Uint8Array(await crypto.subtle.digest('SHA-256',te.encode(verifier))));
-  sessionStorage.setItem('MRD-login',JSON.stringify({state,verifier}));
+  sessionStorage.setItem('MRD-login',JSON.stringify({state,verifier,requestedScope:this.p.scope,redirectUri:this.redirect(),client:this.p.client,tokenEndpoint:this.p.tokenEndpoint}));
   const u=new URL(this.p.authorization);
   for(const [k,v] of Object.entries({response_type:'code',client_id:this.p.client,redirect_uri:this.redirect(),scope:this.p.scope,aud:this.p.base,state,code_challenge:challenge,code_challenge_method:'S256'}))u.searchParams.set(k,v);
   location.assign(u.href)},
@@ -190,16 +247,16 @@ const conn={
   const q=new URLSearchParams(location.search);if(q.has('error'))throw Error(q.get('error')+': '+(q.get('error_description')||''));
   if(!q.has('code'))return;const s=JSON.parse(sessionStorage.getItem('MRD-login')||'null');
   if(!s||s.state!==q.get('state'))throw Error('Login state mismatch');
-  await this.exchange({grant_type:'authorization_code',code:q.get('code'),redirect_uri:this.redirect(),client_id:this.p.client,code_verifier:s.verifier});
+  await this.exchange({grant_type:'authorization_code',code:q.get('code'),redirect_uri:s.redirectUri??this.redirect(),client_id:s.client??this.p.client,code_verifier:s.verifier},s.tokenEndpoint??this.p.tokenEndpoint,s.requestedScope??null);
   sessionStorage.removeItem('MRD-login');history.replaceState(null,'',location.pathname)},
- async exchange(params){
-  const r=await fetch(this.p.tokenEndpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)});
+ async exchange(params,endpoint,requestedScope){
+  const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)});
   if(!r.ok)throw Error('Token endpoint HTTP '+r.status);
   const t=await r.json();if(!t.access_token)throw Error('No access token returned');
   const received=Date.now(),lifetime=t.expires_in==null||t.expires_in===''?NaN:Number(t.expires_in);
-  this.tok={...t};delete this.tok.refresh_token;
-  this.exp=Number.isFinite(lifetime)&&lifetime>=0?received+lifetime*1000:null;this.keep()},
- logout(){this.tok=null;this.exp=null;sessionStorage.removeItem('MRD-token')},
+  this.tok={...t};delete this.tok.refresh_token;this.requestedScope=requestedScope;
+  this.exp=Number.isFinite(lifetime)&&lifetime>=0?received+lifetime*1000:null;this.keep();renderAuthResults()},
+ logout(){this.tok=null;this.exp=null;this.requestedScope=null;sessionStorage.removeItem('MRD-token');renderAuthResults()},
  headers(url,r){const h=new Headers();
   if(this.tok?.access_token&&new URL(url).origin===new URL(this.p.base).origin)h.set('Authorization','Bearer '+this.tok.access_token);
   const ac=r.accept||this.p.accept;if(ac)h.set('Accept',ac);
@@ -318,6 +375,11 @@ const Store={
  putAtts(l){return this.tx(['attempts'],t=>{for(const a of l)t.objectStore('attempts').put(a)})},
  saveAttempt(a,buf){return this.tx(['attempts','bodies'],t=>{t.objectStore('bodies').put(buf,a.key);t.objectStore('attempts').put(a)})},
  getBody(k){return this.req(this.db.transaction('bodies').objectStore('bodies').get(k))},
+ setCollectionDir(handle){return this.tx(['bodies'],t=>t.objectStore('bodies').put(handle,'collection-destination'))},
+ getCollectionDir(){return this.req(this.db.transaction('bodies').objectStore('bodies').get('collection-destination'))},
+ putDiscovery(x){return this.tx(['bodies'],t=>{const s=t.objectStore('bodies'),r=s.get('discovery:index');r.onsuccess=()=>{if(r.result!==undefined&&!Array.isArray(r.result)){t.abort();return}const index=r.result||[];index.push({id:x.id,base:x.base,version:x.version,savedAt:x.savedAt,smartAt:x.smart?.retrievedAt||null,fhirAt:x.fhir?.retrievedAt||null,hasSmart:!!x.smart,hasFhir:!!x.fhir});s.put(x,'discovery:'+x.id);s.put(index,'discovery:index')}})},
+ getDiscovery(id){return this.getBody('discovery:'+id)},
+ async discoveries(){const index=await this.getBody('discovery:index');if(index===undefined)return[];if(!Array.isArray(index))throw Error('Saved discovery index is invalid');return index},
  runs(){return this.req(this.db.transaction('runs').objectStore('runs').getAll())},
  reqs(run){return this.req(this.db.transaction('requests').objectStore('requests').index('run').getAll(run))},
  atts(run){return this.req(this.db.transaction('attempts').objectStore('attempts').index('run').getAll(run))},
@@ -325,18 +387,19 @@ const Store={
 };
 
 /* ============ REQUEST ENGINE: every network attempt is its own record ============ */
-const S={run:null,runs:new Map,reqs:[],atts:[],byReq:new Map,sel:null,active:false,paused:false,stopped:false,queued:0,ctl:new Set,dirty:true,rescue:new Map,live:new Map,sources:[],dir:null,page:0};
+const S={run:null,runs:new Map,reqs:[],atts:[],byReq:new Map,sel:null,active:false,paused:false,stopped:false,queued:0,ctl:new Set,dirty:true,rescue:new Map,live:new Map,sources:[],dir:null,collectionDir:null,organizationQueue:null,page:0,organizePending:new Map,fileNames:new Map};
 const EXT={'application/fhir+json':'json','application/json':'json','application/pdf':'pdf','application/xml':'xml','text/xml':'xml','application/fhir+xml':'xml','text/html':'html','text/plain':'txt','text/rtf':'rtf','image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/tiff':'tiff','image/webp':'webp'};
 const ext=a=>EXT[(a.contentType||'').split(';')[0].trim().toLowerCase()]||'bin';
-function fileName(a){
- const u=new URL(a.url),service=new URL(conn.p.base),root=service.pathname.replace(/\/$/,'')+'/';
- const seg=u.origin===service.origin&&u.pathname.startsWith(root)?u.pathname.slice(root.length).split('/'):[];
- const id=seg[1]&&!seg[1].startsWith('_')?seg[1]:null,suffix='.'+ext(a),prefix=String(a.n).padStart(6,'0')+'_a'+a.no+'_';
- a.responseIdentifier=id;
- if(id&&/^[A-Za-z0-9._%~-]+$/.test(id)&&te.encode(prefix+id+suffix).length<=220)return prefix+id+suffix;
- if(id)a.filenameNote='Used a short local filename because the identifier did not fit the portable filename rules. The recorded request URL and identifier are unchanged.';
- return prefix+'response'+suffix;
+function fileName(a,identity){
+ let used=S.fileNames.get(a.run);if(!used){used=new Set(S.atts.filter(x=>x.run===a.run&&x.file).map(x=>x.file.toLowerCase()));S.fileNames.set(a.run,used)}
+ const suffix='.'+ext(a),stamp=collectionStamp(a.responseAt||a.created),parts=identity?.namingParts||{incomplete:true,format:ext(a)==='bin'?null:ext(a).toUpperCase()};
+ let name,n=0;
+ do{const collision=n?String(n+1)+'_':'',base=collectionName({...parts},stamp,255-suffix.length-collision.length);
+  name=base.slice(0,-stamp.length)+collision+stamp+suffix;n++;
+ }while(used.has(name.toLowerCase()));
+ used.add(name.toLowerCase());return name;
 }
+async function diskNameTaken(dir,name){try{await dir.getFileHandle(name);return true}catch(e){if(e.name==='NotFoundError')return false;if(e.name==='TypeMismatchError')return true;throw e}}
 const recordFolderOf=a=>a.bodyComplete?'Medical_Records/':'Incomplete_Records/';
 const lastOf=r=>(S.byReq.get(r.key)||[]).at(-1);
 const reason=(ctl,e)=>ctl.signal.aborted?String(ctl.signal.reason):msg(e);
@@ -354,20 +417,38 @@ async function saveVerify(a,blob){
  catch(e){a.verified=false;a.storageError=msg(e);S.rescue.set(a.key,blob)}}
 async function doAttempt(req){
  const run=S.run,arr=S.byReq.get(req.key)||[];S.byReq.set(req.key,arr);
- const a={purpose:req.purpose,enteredPath:req.enteredPath,preparedURL:req.preparedURL,inputMode:req.inputMode,bodyMode:req.bodyMode,parentAttempt:req.parentAttempt,linkedFrom:req.linkedFrom,outsideReview:!!req.outsideReview,key:req.key+'|a'+(arr.length+1),run:run.id,reqKey:req.key,n:req.n,no:arr.length+1,path:req.path,state:'sending',created:now(),storage:run.mode,method:req.method??'GET',body:req.body,accept:req.accept,reqHeaders:req.headers};
+ const a={purpose:req.purpose,enteredPath:req.enteredPath,preparedURL:req.preparedURL,inputMode:req.inputMode,bodyMode:req.bodyMode,parentAttempt:req.parentAttempt,linkedFrom:req.linkedFrom,outsideReview:!!req.outsideReview,key:req.key+'|a'+(arr.length+1),run:run.id,reqKey:req.key,n:req.n,no:arr.length+1,path:req.path,state:'sending',created:now(),storage:run.mode,method:req.method??'GET',body:req.body,accept:req.accept,reqHeaders:req.headers,fhirBase:conn.p.base,fhirVersion:conn.p.version};
  arr.push(a);S.atts.push(a);const ctl=new AbortController();S.ctl.add(ctl);
  try{
   a.url=req.outsideReview?reviewURL(req.path):conn.url(req.path);await Store.putAtt(a);S.dirty=true;
   let res;try{a.sentAt=now();res=await conn.send(a.url,ctl.signal,req);a.responseAt=now()}catch(e){a.state='network-failure';a.error=S.stopped?'Stopped by user':reason(ctl,e)+(req.outsideReview?' — the destination could not be read by the app. Open the link in a browser to check direct access; no file was saved.':'');return a}
-  a.status=res.status;a.statusText=res.statusText;a.responseURL=res.url;if(res.redirected)a.redirected=true;a.headers=[...res.headers];a.contentType=res.headers.get('content-type')||'';a.contentDisposition=res.headers.get('content-disposition');a.state='receiving';a.file=fileName(a);S.dirty=true;
+  a.status=res.status;a.statusText=res.statusText;a.responseURL=res.url;if(res.redirected)a.redirected=true;a.headers=[...res.headers];a.contentType=res.headers.get('content-type')||'';a.contentDisposition=res.headers.get('content-disposition');a.serverFilename=suppliedFilename(a.contentDisposition);a.state='receiving';
+  try{const u=new URL(a.url),service=new URL(conn.p.base),root=service.pathname.replace(/\/$/,'')+'/';
+   const seg=u.origin===service.origin&&u.pathname.startsWith(root)?u.pathname.slice(root.length).split('/'):[];
+   if(seg[1]&&!seg[1].startsWith('_'))a.requestIdentifier=seg[1];
+  }catch(e){a.filenameNote='Request identifier unavailable: '+msg(e)}
+  let rd,first=null,identity; a.bodyComplete=true;
+  try{rd=res.body?.getReader();if(rd){const r=await rd.read();if(!r.done)first=r.value}}
+  catch(e){a.bodyComplete=false;a.error=(S.stopped?'Stopped by user: ':'Transfer interrupted: ')+reason(ctl,e)}
+  try{identity=await collectionIdentity(a,new Blob(first?[first.subarray(0,65536)]:[]),{partial:true});if(identity.originalId!==null)a.returnedIdentifier=identity.originalId;if(identity.note)a.filenameNote=identity.note}
+  catch(e){a.filenameNote='Filename identification failed: '+msg(e)}
+  try{a.file=fileName(a,identity)}catch(e){a.file=String(a.n).padStart(6,'0')+'_a'+a.no+'_response.'+ext(a);a.filenameNote='Filename identification failed; used a local fallback: '+msg(e)}S.dirty=true;
   let w=null;const disk=run.mode==='disk';
-  if(disk){try{w=await (await (await diskDir(run,true)).getFileHandle(a.file,{create:true})).createWritable()}catch(e){a.storageError='Cannot open file: '+msg(e)}}
-  const parts=[],dec=new TextDecoder(),hash=incrementalHash();let len=0,tail='';a.bodyComplete=true;
-  try{const rd=res.body?.getReader();
-   if(rd)for(;;){
-    const {done,value}=await rd.read();if(done)break;len+=value.length;hash.update(value);
+  if(disk){try{const dir=await diskDir(run,true);try{while(await diskNameTaken(dir,a.file))a.file=fileName(a,identity);w=await (await dir.getFileHandle(a.file,{create:true})).createWritable()}catch(e){
+    const fallback=String(a.n).padStart(6,'0')+'_a'+a.no+'_response.'+ext(a);
+    if(a.file===fallback)throw e;
+    if(await diskNameTaken(dir,fallback))throw Error('Local fallback already exists; '+msg(e));
+    a.filenameNote='Could not use proposed filename ('+msg(e)+'); used a local fallback.';a.file=fallback;
+    w=await (await dir.getFileHandle(a.file,{create:true})).createWritable();
+   }}catch(e){a.storageError='Cannot open file: '+msg(e)}}
+  const parts=[],dec=new TextDecoder(),hash=incrementalHash();let len=0,tail='';
+  try{let value=first;
+   while(value){
+    len+=value.length;hash.update(value);
     if(disk){if(w&&!a.storageError){try{await w.write(value)}catch(e){a.storageError='File write failed: '+msg(e)}}}else parts.push(value);
-    if($('follow').checked&&(!a.contentType||TEXTY.test(a.contentType))){tail=(tail+dec.decode(value,{stream:true})).slice(-6000);S.live.set(a.key,tail)}S.dirty=true}}
+    if($('follow').checked&&(!a.contentType||TEXTY.test(a.contentType))){tail=(tail+dec.decode(value,{stream:true})).slice(-6000);S.live.set(a.key,tail)}S.dirty=true;
+    if(!rd||!a.bodyComplete)break;const next=await rd.read();value=next.done?null:next.value;
+   }}
   catch(e){a.bodyComplete=false;a.error=(S.stopped?'Stopped by user: ':'Transfer interrupted: ')+reason(ctl,e)}
   S.live.delete(a.key);
   if(w){try{await w.close()}catch(e){a.storageError=(a.storageError?a.storageError+'; ':'')+'File close failed: '+msg(e)}}
@@ -397,7 +478,7 @@ function fhirReferenceURL(link,a){
 }
 async function process(list){
  if(S.active)return;S.active=true;S.paused=S.stopped=false;
- const queue=[...list];S.queued=queue.length;S.dirty=true;
+ const firstAttempt=S.organizePending.get(S.run.id)??S.atts.length,queue=[...list];S.organizePending.set(S.run.id,firstAttempt);S.queued=queue.length;S.dirty=true;
  let i=0,requestNo=S.reqs.reduce((n,r)=>Math.max(n,r.n),0),retryUntil=0,errorCount=0;
  function honorRetry(a){if(a?.status!==429&&a?.status!==503)return;const v=a.headers?.find(([k])=>k==='retry-after')?.[1];if(!v)return;const ms=/^\d+$/.test(v)?Date.now()+Number(v)*1000:Date.parse(v);if(Number.isFinite(ms))retryUntil=Math.max(retryUntil,ms)}
  async function enqueuePages(a,r){
@@ -420,7 +501,196 @@ async function process(list){
   if(S.paused||S.stopped||i>=queue.length)return;
   const r=queue[i++];S.queued=queue.length-i;S.dirty=true;try{const a=await one(r);honorRetry(a);await enqueuePages(a,r)}catch(e){errorCount++;setStatus('Processing error: '+msg(e))}}};
  const w=Math.min(queue.length,Math.max(1,Math.floor(+$('workers').value||1)));
- try{await Promise.all(Array.from({length:w},worker))}finally{S.queued=S.paused||S.stopped?queue.length-i:0;S.active=false;S.dirty=true;setStatus((S.stopped?'Stopped':S.paused?'Paused':'Run finished')+(errorCount?` — ${errorCount} processing issue(s); review attempts`:'')+(S.run?.issues?.length?` — ${S.run.issues.length} input issue(s); see Input report`:''))}}
+ try{await Promise.all(Array.from({length:w},worker))}finally{
+  const run=S.run,attempts=S.atts.slice(firstAttempt),finished=!S.paused&&!S.stopped;
+  if(finished)S.organizePending.delete(run.id);
+  S.queued=finished?0:queue.length-i;S.active=false;S.dirty=true;setStatus((S.stopped?'Stopped':S.paused?'Paused':'Run finished')+(errorCount?` — ${errorCount} processing issue(s); review attempts`:'')+(run.issues?.length?` — ${run.issues.length} input issue(s); see Input report`:''));
+  if(finished&&$('autoOrganize').checked)try{if(!S.collectionDir)throw Error('Choose a collection folder first');await queueOrganization(run,attempts,S.collectionDir)}catch(e){const text='Downloads finished; organization failed: '+msg(e);$('organizationInfo').textContent=text;if(!S.active&&S.run===run)setStatus(text)}
+ }}
+
+/* Optional collection copies use the existing saved originals. */
+function safeWindowsName(name){
+  return typeof name==='string'&&name.length>0&&!/[<>:"/\\|?*\x00-\x1f]/.test(name)&&!/[. ]$/.test(name)&&! /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(name);
+}
+function suppliedFilename(header){
+  if(!header)return null;
+  const extended=/(?:^|;)\s*filename\*\s*=\s*(?:"([^"]*)"|([^;\s]*))/i.exec(header);
+  if(extended){const value=extended[1]??extended[2],m=/^utf-8'[^']*'(.*)$/i.exec(value);if(m)try{return decodeURIComponent(m[1])}catch(e){/* Retain the original header in metadata. */}}
+  const plain=/(?:^|;)\s*filename\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^;]*))/i.exec(header);
+  return plain?(plain[1]!==undefined?plain[1].replace(/\\(.)/g,'$1'):plain[2].trim()):null;
+}
+function collectionVersion(a){
+  try{
+   if(a.outsideReview||!a.fhirBase||!a.responseURL)return 'Unknown';
+   const base=new URL(a.fhirBase),response=new URL(a.responseURL),root=base.pathname.replace(/\/+$/,'');
+   if(base.origin!==response.origin||!(response.pathname===root||response.pathname.startsWith(root+'/')))return 'Unknown';
+   const found=root.split('/').filter(s=>/^(?:R4|R4B|R5|STU3|DSTU2)$/i.test(s));
+   if(found.length!==1)return 'Unknown';
+   const endpoint=found[0].toUpperCase(),configured=String(a.fhirVersion||'').trim().toUpperCase();
+   return configured&&configured!==endpoint?'Unknown':endpoint;
+  }catch(e){return 'Unknown'}
+}
+function collectionStamp(value){
+  const date=new Date(value);if(!Number.isFinite(date.getTime()))throw Error('Missing download timestamp');
+  const pad=(n,w=2)=>String(n).padStart(w,'0');
+  return `${date.getFullYear()}${pad(date.getMonth()+1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}${pad(date.getMilliseconds(),3)}`;
+}
+function jsonNamingPrefix(text){
+ let i=0;const fields={},seen=new Set(),ws=()=>{while(i<text.length&&/\s/.test(text[i]))i++};
+ function str(){if(text[i]!=='"')throw Error('Expected JSON string');const start=i++;
+  while(i<text.length){if(text[i]==='\\'){i+=2;continue}if(text[i++]==='"')return JSON.parse(text.slice(start,i))}return null}
+ function valueEnd(){
+  const start=i,c=text[i];if(c==='"'){const v=str();return v===null?null:i}
+  if(c==='{'||c==='['){const stack=[];let quoted=false,escaped=false;
+   while(i<text.length){const ch=text[i++];if(quoted){if(escaped)escaped=false;else if(ch==='\\')escaped=true;else if(ch==='"')quoted=false;continue}
+    if(ch==='"')quoted=true;else if(ch==='{'||ch==='[')stack.push(ch);else if(ch==='}'||ch===']'){if(stack.pop()!==(ch==='}'?'{':'['))throw Error('Invalid JSON nesting');if(!stack.length)return i}}
+   return null}
+  while(i<text.length&&!/[\s,\]}]/.test(text[i]))i++;return i===text.length?null:i>start?i:null;
+ }
+ ws();if(text[i++]!=='{')throw Error('Expected a JSON resource object');
+ while(i<text.length){ws();if(text[i]==='}')break;if(i>=text.length)break;
+  const key=str();if(key===null)break;ws();if(i>=text.length)break;if(text[i++]!==':')throw Error('Invalid JSON member');ws();
+  const start=i,end=valueEnd();if(end===null)break;
+  if(['resourceType','id','type','meta'].includes(key)){if(seen.has(key))throw Error('Duplicate naming field');seen.add(key);fields[key]=JSON.parse(text.slice(start,end))}
+  ws();if(i>=text.length||text[i]==='}')break;if(text[i++]!==',')throw Error('Invalid JSON member separator');
+ }
+ return fields;
+}
+function xmlNamingPrefix(text){
+ let i=0,root=null,rootEnd=0,last=0;const stack=[];
+ while(i<text.length){const start=text.indexOf('<',i);if(start<0)break;
+  if(text.startsWith('<!--',start)){const end=text.indexOf('-->',start+4);if(end<0)break;i=end+3;continue}
+  if(text.startsWith('<![CDATA[',start)){const end=text.indexOf(']]>',start+9);if(end<0)break;i=end+3;continue}
+  if(text.startsWith('<?',start)){const end=text.indexOf('?>',start+2);if(end<0)break;i=end+2;continue}
+  if(text.startsWith('<!',start))throw Error('XML declaration cannot be identified safely');
+  let end=start+1,quote='';for(;end<text.length;end++){const c=text[end];if(quote){if(c===quote)quote=''}else if(c==='"'||c==="'")quote=c;else if(c==='>')break}
+  if(end===text.length)break;
+  const tag=text.slice(start,end+1),m=/^<\s*(\/?)\s*([A-Za-z_][\w.:-]*)/.exec(tag);if(!m)throw Error('Invalid XML tag');
+  const closing=!!m[1],selfClosing=/\/\s*>$/.test(tag),name=m[2];i=end+1;
+  if(closing){if(stack.pop()!==name)throw Error('Invalid XML nesting');if(!stack.length)return text.slice(0,i);if(stack.length===1)last=i}
+  else{if(!root){root=name;rootEnd=i}if(!selfClosing)stack.push(name);else if(!stack.length)return text.slice(0,i);else if(stack.length===1)last=i}
+ }
+ if(!root)throw Error('XML root unavailable');
+ return text.slice(0,last||rootEnd)+`</${root}>`;
+}
+function collectionName(parts,stamp,maxLength=255){
+ const build=()=>[parts.incomplete?'X':null,parts.resourceType,parts.id,parts.subtype,parts.version,parts.requestType,parts.format,stamp].filter(Boolean).join('_');
+ let name=build();
+ for(const key of ['format','requestType','subtype','version'])if(name.length>maxLength&&parts[key]){parts[key]=null;name=build()}
+ if(name.length>maxLength||!safeWindowsName(name)){parts.incomplete=true;parts.id=null;parts.subtype=parts.version=parts.requestType=null;name=build()}
+ if(name.length>maxLength||!safeWindowsName(name))name=['X',stamp].join('_');
+ return name;
+}
+function originalDownloadName(a){return a.file}
+async function collectionIdentity(a,blob,options={}){
+ const type=(a.contentType||'').toLowerCase(),format=ext(a)==='bin'?null:ext(a).toUpperCase();
+ let resourceType,id,version,subtype,note,binaryEligible=!/json|xml/.test(type);
+ if(/json|xml/.test(type)){
+  try{
+   const bytes=new Uint8Array(await blob.slice(0,65536).arrayBuffer()),partial=options.partial===true||blob.size>bytes.length;
+   const text=textDecoder(bytes,a.contentType).decode(bytes,{stream:partial});
+   if(/json/.test(type)){const x=partial?jsonNamingPrefix(text):JSON.parse(text);if(x&&!Array.isArray(x)&&typeof x==='object'){resourceType=x.resourceType;id=x.id;version=x.meta?.versionId;if(resourceType==='Bundle')subtype=x.type}binaryEligible=!resourceType&&!partial}
+   else{const root=xmlParse(partial?xmlNamingPrefix(text):text);if(root.namespaceURI==='http://hl7.org/fhir'){
+    const child=(parent,key)=>{const found=xmlChildren(parent,key).filter(c=>c.namespaceURI==='http://hl7.org/fhir');if(found.length>1)throw Error('Duplicate FHIR naming field');return found[0]};
+    const value=(parent,key)=>child(parent,key)?.getAttribute('value');
+    resourceType=root.localName;id=value(root,'id');const meta=child(root,'meta');if(meta)version=value(meta,'versionId');if(resourceType==='Bundle')subtype=value(root,'type');
+   }else binaryEligible=true}
+   if(partial&&resourceType)note='Only the beginning of this response was inspected; later optional fields may be absent from the suggested name.';
+  }catch(e){resourceType=id=version=subtype=null;note='Could not identify structured response: '+msg(e)}
+ }
+ if(binaryEligible&&!resourceType&&!a.outsideReview&&a.method==='GET'&&a.url===a.responseURL&&a.fhirBase){
+  try{const base=new URL(a.fhirBase),u=new URL(a.url),prefix=base.pathname.replace(/\/+$/,'')+'/Binary/';
+   if(u.origin===base.origin&&u.pathname.startsWith(prefix)){const candidate=u.pathname.slice(prefix.length);if(/^[A-Za-z0-9.-]+$/.test(candidate)){resourceType='Binary';id=candidate}}}catch(e){note='Could not identify binary response: '+msg(e)}
+ }
+ if(typeof resourceType!=='string'||!/^[A-Z][A-Za-z0-9]*$/.test(resourceType))resourceType=null;
+ const originalId=typeof id==='string'?id:null;
+ let incomplete=!resourceType;
+ if(id!==undefined&&id!==null&&(typeof id!=='string'||!/^[A-Za-z0-9.-]+$/.test(id))){id=null;incomplete=true;note=note||'Returned ID could not safely be used in a folder name'}
+ if(typeof version!=='string'||!/^[A-Za-z0-9.-]+$/.test(version))version=null;
+ const bundleTypes={searchset:'SRST',document:'DOC',history:'History',collection:'Collection',transaction:'Transaction','transaction-response':'TransactionResponse',batch:'Batch','batch-response':'BatchResponse',message:'Message'};
+ subtype=resourceType==='Bundle'&&Object.prototype.hasOwnProperty.call(bundleTypes,subtype)?bundleTypes[subtype]:null;
+ let requestType;
+ try{const u=new URL(a.url);if(['true','text','data','count'].includes(u.searchParams.get('_summary')))requestType='Summary';
+  else if(a.fhirBase){const base=new URL(a.fhirBase),root=base.pathname.replace(/\/+$/,'');if(u.origin===base.origin&&(u.pathname===root+'/metadata'||u.pathname.startsWith(root+'/')&&u.pathname.endsWith('/$meta')))requestType='Meta'}}catch(e){note=note||'Request type unavailable: '+msg(e)}
+ const namingParts={incomplete,resourceType,id,subtype,version:version?'Version'+version:null,requestType,format},parts={...namingParts};
+ const folder=collectionName(parts,collectionStamp(a.responseAt||a.finished||a.created));
+ if(originalId&&!parts.id)note=note||'Returned ID does not fit safely in the suggested name';
+ return{resourceType,originalId,versionId:version,folder,note:note||null,namingParts};
+}
+async function collectionDirectory(parent,identity,stamp){
+ const variants=[],parts={...identity.namingParts};variants.push({...parts});
+ for(const key of ['format','requestType','subtype','version'])if(parts[key]){parts[key]=null;variants.push({...parts})}
+ variants.push({incomplete:true,resourceType:parts.resourceType});
+ variants.push({incomplete:true});
+ const tried=new Set();let lastError;
+ for(const variant of variants){
+  try{let name,n=0;
+   do{const collision=n?String(n+1)+'_':'',base=collectionName({...variant},stamp,255-collision.length);
+    name=base.slice(0,-stamp.length)+collision+stamp;n++;
+   }while(await diskNameTaken(parent,name));
+   if(tried.has(name))continue;tried.add(name);
+   return{dir:await parent.getDirectoryHandle(name,{create:true}),name}}
+  catch(e){if(!['TypeError','InvalidModificationError','NotFoundError','DataError'].includes(e.name))throw e;lastError=e}
+ }
+ throw Error('Could not create a safe collection folder: '+msg(lastError));
+}
+function queueOrganization(run,attempts,destination){
+ const previous=S.organizationQueue||Promise.resolve(),job=previous.then(()=>organizeOriginals(run,attempts,destination),()=>organizeOriginals(run,attempts,destination));
+ S.organizationQueue=job;return job.finally(()=>{if(S.organizationQueue===job)S.organizationQueue=null});
+}
+async function organizeOriginals(run,attempts,destination){
+ if(S.organizing)throw Error('Another organization operation is already running');
+ S.organizing=true;let copied=0,skipped=0,failed=0,metadataFailed=0,noticeCount=0;const notices=[],notice=text=>{noticeCount++;if(notices.length<20)notices.push(text)};
+ const saveOrganization=async(a,organization)=>{await Store.putAtt({...a,organization});a.organization=organization};
+ try{
+  if(!destination||await destination.queryPermission({mode:'readwrite'})!=='granted')throw Error('Collection folder permission is unavailable; choose the folder again');
+  const root=await destination.getDirectoryHandle('Cooper Collection',{create:true});
+  for(const a of attempts){
+   if(!a.file||!a.verified||a.missing||!a.bodyComplete||a.status>=400){skipped++;continue}
+   try{
+    const previous=a.organization;
+    if(previous?.destination&&await previous.destination.isSameEntry(destination)&&['copying','saved','complete'].includes(previous.state)){
+     skipped++;if(previous.state!=='complete')notice(`${a.key}: previous copy needs review in ${previous.folder}; original retained`);continue}
+    const blob=await storedBlob(a),identity=await collectionIdentity(a,blob);
+    if(identity.resourceType==='OperationOutcome'){skipped++;continue}
+    const version=collectionVersion(a),type=identity.resourceType&&identity.resourceType.length<=255&&safeWindowsName(identity.resourceType)?identity.resourceType:'Unidentified';
+    const parent=await (await root.getDirectoryHandle(version,{create:true})).getDirectoryHandle(type,{create:true});
+    const stamp=collectionStamp(a.responseAt||a.finished||a.created),selected=await collectionDirectory(parent,identity,stamp),dir=selected.dir,folderName=selected.name;
+    const original=suppliedFilename(a.contentDisposition),fallback='response.'+ext(a),metadataName='APP_Organization_Data.json';
+    let filename=safeWindowsName(original)&&original.length<=255&&original.toLowerCase()!==metadataName.toLowerCase()?original:fallback;
+    const {namingParts,...details}=identity;
+    let organization={schema:2,...details,folder:folderName,resourceDirectory:type,fhirVersion:version,originalFilename:original,filename,destination,state:'copying',startedAt:now()};
+    await saveOrganization(a,organization);
+    let handle;
+    try{if(await diskNameTaken(dir,filename))throw Error('Destination file already exists');handle=await dir.getFileHandle(filename,{create:true})}
+    catch(e){if(filename===fallback||!['TypeError','InvalidModificationError','NotFoundError','DataError'].includes(e.name))throw e;
+     filename=fallback;if(await diskNameTaken(dir,filename))throw Error('Fallback file already exists');
+     organization={...organization,filename};await saveOrganization(a,organization);handle=await dir.getFileHandle(filename,{create:true})}
+    const writer=await handle.createWritable(),hash=incrementalHash();let length=0;
+    try{for await(const chunk of chunks(blob)){await writer.write(chunk);hash.update(chunk);length+=chunk.length}
+     if(length!==a.received||a.sha256&&hash.finish()!==a.sha256)throw Error('Source bytes failed verification during copy');
+     await writer.close()}catch(e){try{await writer.abort()}catch(abortError){notice(`${a.key}: could not abort incomplete copy: ${msg(abortError)}`)}throw e}
+    const written=await handle.getFile();if(written.size!==a.received||a.sha256&&await hashBlob(written)!==a.sha256)throw Error('Organized copy failed verification');
+    copied++;organization={...organization,state:'saved',copiedAt:now()};await saveOrganization(a,organization);
+    const metadata={run:run.id,attempt:a.key,resourceType:identity.resourceType,originalId:identity.originalId,serverVersionId:identity.versionId,
+     fhirVersion:version,configuredFhirVersion:a.fhirVersion??null,fhirBase:a.fhirBase??null,
+     request:{method:a.method,url:a.url,preparedURL:a.preparedURL,enteredPath:a.enteredPath,path:a.path,body:a.body},
+     response:{url:a.responseURL,status:a.status,headers:a.headers,contentType:a.contentType,contentDisposition:a.contentDisposition},
+     downloadTime:a.responseAt,finished:a.finished,originalFilename:original,savedFilename:filename,folder:folderName,resourceDirectory:type,sourceFilename:a.file,sha256:a.sha256,identificationNote:identity.note};
+    let metadataError;
+    try{if(await diskNameTaken(dir,metadataName))throw Error('Organization data file already exists');
+     const mw=await (await dir.getFileHandle(metadataName,{create:true})).createWritable();
+     try{await mw.write(JSON.stringify(metadata,null,2));await mw.close()}catch(e){try{await mw.abort()}catch(abortError){notice(`${a.key}: could not abort organization data: ${msg(abortError)}`)}throw e}
+    }catch(e){metadataError=msg(e);metadataFailed++;notice(`${a.key}: original copied, but organization data failed: ${metadataError}`)}
+    organization={...organization,state:metadataError?'saved':'complete',metadataError:metadataError||null};await saveOrganization(a,organization);
+    if(S.sel?.a===a)$('qTop').textContent=head(S.sel);
+   }catch(e){failed++;notice(`${a.key}: ${msg(e)}; original retained`)}
+  }
+  const result=`Collection for ${run.id}: ${copied} copied, ${skipped} skipped, ${failed} failed, ${metadataFailed} organization data failure(s). Originals and ZIPs are unchanged.`;
+  $('organizationInfo').textContent=result+(notices.length?'\n'+notices.join('\n')+(noticeCount>notices.length?`\n${noticeCount-notices.length} additional notice(s).`:''):'');
+  if(!S.active&&S.run===run)setStatus(result);S.dirty=true;
+ }finally{S.organizing=false}
+}
 const pending=()=>S.reqs.filter(r=>{const l=lastOf(r);return !l||l.state==='interrupted'});
 function fillPt(text){
  const patient=$('ptId').value.trim();
@@ -513,7 +783,7 @@ async function download(kind,label){
  if(!S.run)throw Error('No run selected');if(S.active)throw Error('Pause or stop the run first');
  if(kind==='questions'){const q=requestList();saveBlob(new Blob([q.text],{type:'application/json'}),S.run.id+'_'+q.name);return}
  const run=S.run,attempts=kind==='new'?S.atts.filter(a=>!a.exportedAt):S.atts;
- const prepared=await prepareRecordExport(run,attempts),list=prepared.records.map(r=>({name:recordFolderOf(r.a)+r.a.file,blob:r.blob}));
+ const prepared=await prepareRecordExport(run,attempts,{preserveBytes:true}),list=prepared.records.map(r=>({name:recordFolderOf(r.a)+r.a.file,blob:r.blob}));
  if(kind==='qa')list.unshift(requestList());
  list.push({name:'Run_Summary.json',text:JSON.stringify(prepared.summary,null,2)});
  const canStream=$('stream').checked&&window.showSaveFilePicker,name=`${run.id}_${label}.zip`;
@@ -521,7 +791,7 @@ async function download(kind,label){
  if(canStream){const h=await showSaveFilePicker({suggestedName:name,types:[{accept:{'application/zip':['.zip']}}]}),wr=await h.createWritable();try{await writeZip(list,{write:b=>wr.write(b)},{});await wr.close()}catch(err){try{await wr.abort()}catch{}throw err}}
  else{const parts=[];await writeZip(list,{write:b=>{parts.push(b)}},{});saveBlob(new Blob(parts,{type:'application/zip'}),name)}
  const exportedNow=prepared.records.filter(r=>!r.unsaved).map(r=>r.a),stamp=now();for(const a of exportedNow)a.exportedAt=stamp;await Store.putAtts(exportedNow);
- setStatus(prepared.summary.unprocessedResponses?`ZIP ready — ${prepared.summary.unprocessedResponses} response(s) could not be prepared; see Run_Summary.json`:'ZIP ready')}
+ setStatus(prepared.summary.unprocessedResponses?`ZIP ready — ${prepared.summary.unprocessedResponses} response(s) could not be fully read or inspected; see Run_Summary.json`:'ZIP ready')}
 async function verifyAll(){
  if(S.active)throw Error('Pause or stop the run first');let ok=0,bad=0,sizeOnly=0,i=0;const ch=[];
  for(const a of S.atts.filter(a=>a.file&&a.sha256!==undefined)){setStatus(`Verifying ${++i}…`);
@@ -678,7 +948,7 @@ function jsonRecordProjection(text){
  if(type(root)==='OperationOutcome'){outcome(root);return{omit:true,outcomes,severities,modified:false}}
  visit(root);for(const [start,end] of ranges.sort((a,b)=>b[0]-a[0]))text=text.slice(0,start)+text.slice(end);
  const entries=type(root)==='Bundle'?member(root,'entry')?.elements:null;
- return{text,omit:!!(root.removedEntries&&entries.length===root.removedEntries.size||root.elements?.length&&root.removedElements?.size===root.elements.length),outcomes,severities,modified:ranges.length>0}}
+ return{text,omit:!!(root.removedEntries&&entries.length===root.removedEntries.size||root.elements?.length&&root.removedElements?.size===root.elements.length),outcomes,severities,modified:ranges.length>0,bundle:type(root)==='Bundle'}}
 function outcomeSeverity(s){return['fatal','error','warning','information','success'].includes(s)?s:'unknown'}
 function xmlRecordProjection(text){
  const root=xmlParse(text),ns='http://hl7.org/fhir',severities={};let outcomes=0,modified=false,rootEmptied=false;
@@ -691,10 +961,10 @@ function xmlRecordProjection(text){
    if(e===root&&removed&&removed===entries.length)rootEmptied=true}
   for(const child of Array.from(e.children)){const wrapped=child.children.length===1&&isOutcome(child.firstElementChild);
    if(isOutcome(child)||wrapped){outcome(wrapped?child.firstElementChild:child);child.remove();modified=true}else visit(child)}}
- visit(root);return{text:modified?new XMLSerializer().serializeToString(root.ownerDocument):text,omit:rootEmptied,outcomes,severities,modified}}
-async function prepareRecordExport(run,attempts){
+ visit(root);return{text:modified?new XMLSerializer().serializeToString(root.ownerDocument):text,omit:rootEmptied,outcomes,severities,modified,bundle:root.namespaceURI===ns&&root.localName==='Bundle'}}
+async function prepareRecordExport(run,attempts,{preserveBytes=false}={}){
  const summary={run:run.id,created:run.created,exported:now(),attempts:attempts.length,httpErrors:0,httpStatus:{},operationOutcomes:0,outcomeIssuesBySeverity:{},inputIssues:(run.issues||[]).length,networkFailures:0,incompleteTransfers:0,unprocessedResponses:0,unprocessedByStage:{storage:0,inspection:0},unsavedRecords:0,modifiedRecords:0,recordsIncluded:0,
-  note:'Original responses remain local. Record copies omit HTTP error responses and FHIR JSON/XML OperationOutcome resources. Messages in other successful response formats cannot reliably be distinguished from records. Modified Bundles may no longer match their original signatures or counts.'};
+  note:preserveBytes?'Included responses retain their original bytes. HTTP errors and standalone FHIR OperationOutcome responses are omitted; Bundle warnings remain in the original Bundle. Successful responses that could not be inspected are included unchanged and counted as unprocessed.':'Original responses remain local. Record copies omit HTTP error responses and FHIR JSON/XML OperationOutcome resources. Modified Bundles may no longer match their original signatures or counts.'};
  const records=[];
  for(const [index,a] of attempts.entries()){
   setStatus(`Preparing records: ${index+1}/${attempts.length}`);
@@ -702,18 +972,19 @@ async function prepareRecordExport(run,attempts){
   if(a.state==='network-failure')summary.networkFailures++;
   if(a.bodyComplete===false)summary.incompleteTransfers++;
   if(!a.file)continue;
-  let stage='storage';try{
-   const rescue=S.rescue.get(a.key),blob=rescue||await verifiedBlob(a),type=(a.contentType||blob.type||'').toLowerCase();
+  let stage='storage',rescue,blob;try{
+   rescue=S.rescue.get(a.key);blob=rescue||await verifiedBlob(a);const type=(a.contentType||blob.type||'').toLowerCase();
    stage='inspection';
    let prefix='';if(!type||/text\/plain|octet-stream/.test(type)){const head=new Uint8Array(await blob.slice(0,512).arrayBuffer());try{prefix=textDecoder(head,type).decode(head,{stream:true}).trimStart()}catch(e){if(!(e instanceof TypeError))throw e}}
    const json=/json/.test(type)||/^[\[{]/.test(prefix),xml=/xml/.test(type)||/^(?:<\?xml\b|<(?:[A-Za-z_][\w.-]*:)?(?:Bundle|OperationOutcome)\b)/.test(prefix);
    let projection=null;if(json||xml){const text=decodeText(new Uint8Array(await blob.arrayBuffer()),type);projection=json?jsonRecordProjection(text):xmlRecordProjection(text);
     summary.operationOutcomes+=projection.outcomes;
     for(const [severity,n] of Object.entries(projection.severities))summary.outcomeIssuesBySeverity[severity]=(summary.outcomeIssuesBySeverity[severity]||0)+n}
-   if(a.status>=400||projection?.omit)continue;
-   const output=projection?.modified?new Blob([projection.text],{type:type.replace(/;\s*charset\s*=\s*[^;]+/i,'')+'; charset=utf-8'}):blob;
-   records.push({a,blob:output,unsaved:!!rescue});summary.recordsIncluded++;if(projection?.modified)summary.modifiedRecords++;if(rescue)summary.unsavedRecords++;
-  }catch(e){summary.unprocessedResponses++;summary.unprocessedByStage[stage]++}
+   if(a.status>=400||projection?.omit&&!(preserveBytes&&projection.bundle))continue;
+   const output=!preserveBytes&&projection?.modified?new Blob([projection.text],{type:type.replace(/;\s*charset\s*=\s*[^;]+/i,'')+'; charset=utf-8'}):blob;
+   records.push({a,blob:output,unsaved:!!rescue});summary.recordsIncluded++;if(!preserveBytes&&projection?.modified)summary.modifiedRecords++;if(rescue)summary.unsavedRecords++;
+  }catch(e){summary.unprocessedResponses++;summary.unprocessedByStage[stage]++;
+   if(preserveBytes&&stage==='inspection'&&a.status<400&&blob){records.push({a,blob,unsaved:!!rescue});summary.recordsIncluded++;if(rescue)summary.unsavedRecords++}}
  }
  return{records,summary}}
 async function looksStructured(a){
@@ -878,7 +1149,7 @@ async function saveOutside(){
 /* ============ VIEWER (read-only) ============ */
 const TEXTY=/json|xml|text|html|rtf|javascript|csv|tsv|hl7/i;let showToken=0,shownItem=null,shownKey='';
 function head(i){const a=i.a;if(!a)return`${i.req.method??'GET'} ${i.req.path}`+(i.req.body?`\nBody: ${i.req.body}`:'')+'\nNot attempted';
- return`${a.method??'GET'} ${a.path}`+(a.body?`\nBody: ${a.body}`:'')+`\n${a.url||''}\nAttempt ${a.no} · ${a.state}`+(a.status!==undefined?` · HTTP ${a.status} ${a.statusText||''} · ${a.bodyComplete?'Body complete':'Body INCOMPLETE'} · ${a.verified&&!a.missing?'Storage verified':'NOT verified'} · ${a.received??0} bytes`:'')+(a.note?`\nNote: ${a.note}`:'')+(a.error?`\nError: ${a.error}`:'')+(a.storageError?`\nStorage error: ${a.storageError}`:'')+(a.filenameNote?`\nFilename only: ${a.filenameNote}`:'')}
+ return`${a.method??'GET'} ${a.path}`+(a.body?`\nBody: ${a.body}`:'')+`\n${a.url||''}\nAttempt ${a.no} · ${a.state}`+(a.status!==undefined?` · HTTP ${a.status} ${a.statusText||''} · ${a.bodyComplete?'Body complete':'Body INCOMPLETE'} · ${a.verified&&!a.missing?'Storage verified':'NOT verified'} · ${a.received??0} bytes`:'')+(a.note?`\nNote: ${a.note}`:'')+(a.error?`\nError: ${a.error}`:'')+(a.storageError?`\nStorage error: ${a.storageError}`:'')+(a.filenameNote?`\nFilename only: ${a.filenameNote}`:'')+(a.requestIdentifier?`\nRequest ID: ${a.requestIdentifier}`:'')+((a.organization?.originalId||a.returnedIdentifier)?`\nReturned FHIR ID: ${a.organization?.originalId||a.returnedIdentifier}`:'')+((a.serverFilename||a.organization?.originalFilename)?`\nServer filename: ${a.serverFilename||a.organization.originalFilename}`:'')+(a.organization?`\n${a.organization.schema===2?'Collection ('+a.organization.state+')':'Suggested folder (not created)'}: ${a.organization.fhirVersion}/${a.organization.resourceDirectory?a.organization.resourceDirectory+'/':''}${a.organization.folder}`+(a.organization.note?`\nNaming note: ${a.organization.note}`:''):'')}
 async function showItem(i){
  const tkn=++showToken;shownItem=i;shownKey=i.a?.key+'|'+i.a?.state;$('qTop').textContent=head(i);const a=i.a;
  if(!a||!a.file){$('aBot').textContent='';return}
@@ -899,7 +1170,7 @@ function tokenTimeLeft(){
  return hours?`${hours}h ${String(minutes).padStart(2,'0')}m`:`${minutes}m ${String(remaining).padStart(2,'0')}s`;
 }
 function render(){
- $('topToken').textContent=tokenTimeLeft();
+ const remaining=tokenTimeLeft();$('topToken').textContent=remaining;$('authRemaining').textContent=remaining;
  $('topConn').textContent=conn.state();$('auth').textContent=conn.state();
  if(!S.dirty)return;S.dirty=false;
  const {c,codes}=counts(S.reqs,S.atts);
@@ -935,19 +1206,158 @@ async function loadRun(id){
  S.sel=null;shownItem=null;showToken++;S.queued=0;$('qTop').textContent='';$('aBot').textContent='';S.page=0;S.dirty=true}
 async function refreshRuns(){const s=$('runSel');s.replaceChildren();for(const r of [...S.runs.values()].sort((a,b)=>a.id<b.id?-1:1)){const o=document.createElement('option');o.value=r.id;o.textContent=r.id+(r.kind&&r.kind!=='main'?' ('+r.kind+')':'');s.append(o)}if(S.run)s.value=S.run.id;const ir=$('invRuns'),sel=new Set(Array.from(ir.selectedOptions,x=>x.value));ir.replaceChildren(...Array.from(s.options,x=>{const c=x.cloneNode(true);c.selected=sel.has(x.value);return c}));S.dirty=true}
 $('runSel').onchange=async()=>{if(S.active){await refreshRuns();return}await loadRun($('runSel').value)};
-const names={base:'FHIR base URL',client:'Client ID',scope:'Scope',authorization:'Authorization endpoint',tokenEndpoint:'Token endpoint',accept:'Accept (optional)'};
+const names={base:'FHIR base URL',version:'FHIR version (informational)',client:'Client ID',redirectUri:'Redirect URI (blank = this page)',scope:'Requested scopes (manual entry)',authorization:'Authorization endpoint',tokenEndpoint:'Token endpoint',capabilityUrl:'Capability URL (blank = base/metadata)',smartUrl:'SMART configuration URL (blank = base/.well-known/smart-configuration)',accept:'Accept (optional)'};
 conn.load();
-for(const [k,label] of Object.entries(names)){const l=document.createElement('label');l.textContent=label;const i=document.createElement('input');i.value=conn.p[k];i.onchange=()=>{try{if(S.active){i.value=conn.p[k];throw Error('Pause or stop the current run before changing its connection')}conn.p[k]=i.value.trim();conn.save()}catch(e){setStatus('Settings error: '+msg(e))}};l.append(i);if(k==='scope'){const s=document.createElement('select');s.innerHTML='<option value="">Presets (or type your own above)</option>'+['openid fhirUser patient/*.rs','openid fhirUser patient/*.cruds','openid fhirUser patient/*.*','openid fhirUser patient/*.read','openid fhirUser patient/*.write','openid fhirUser user/*.rs','openid fhirUser user/*.cruds','openid fhirUser user/*.*','openid fhirUser launch/patient patient/*.rs','openid fhirUser launch/patient patient/*.cruds','openid fhirUser patient/*.rs offline_access','openid fhirUser patient/*.cruds offline_access','openid fhirUser patient/*.* offline_access','openid fhirUser patient/*.* user/*.* offline_access online_access launch launch/patient profile'].map(x=>'<option>'+x+'</option>').join('');s.onchange=()=>{if(s.value){i.value=s.value;i.onchange()}};l.append(s)}$('connFields').append(l)}
+try{$('discoveryNotes').value=localStorage.getItem('MRD-discovery-notes')||''}catch(e){conn.loadError='Discovery notes read error: '+msg(e)}
+$('discoveryNotes').onchange=()=>{try{localStorage.setItem('MRD-discovery-notes',$('discoveryNotes').value)}catch(e){setStatus('Discovery notes save error: '+msg(e))}};
+function renderAdvertisedScopes(scopes){const s=$('advertisedScopes');s.replaceChildren(new Option(scopes.length?'Append an advertised scope':'No advertised scopes loaded',''));for(const scope of scopes)s.add(new Option(scope,scope))}
+function idTokenSummary(t){
+ if(!t?.id_token)return'Not returned';
+ try{const part=t.id_token.split('.')[1];if(!part)throw Error('Missing claims');const raw=atob(part.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(part.length/4)*4,'='));const value=JSON.parse(new TextDecoder().decode(Uint8Array.from(raw,c=>c.charCodeAt(0))));return JSON.stringify({sub:value.sub,fhirUser:value.fhirUser},null,2)}catch(e){return'Could not decode: '+msg(e)}
+}
+function renderAuthResults(){
+ const t=conn.tok;if(!t){$('authResults').textContent='Not logged in.';return}
+ const requested=conn.requestedScope,granted=typeof t.scope==='string'?t.scope:null,items=s=>new Set(s.trim().split(/\s+/).filter(Boolean));
+ let diff='Not available (requested or granted scopes were not returned)';
+ if(typeof requested==='string'&&granted!==null){const a=items(requested),b=items(granted);diff='Requested but not granted: '+([...a].filter(v=>!b.has(v)).join(' ')||'none')+'\nGranted but not requested: '+([...b].filter(v=>!a.has(v)).join(' ')||'none')}
+ const show=v=>v===undefined||v===null?'Not returned':v===''?'(empty)':typeof v==='string'?v:JSON.stringify(v);
+ const claims=idTokenSummary(t);
+ $('authResults').textContent='Requested scopes: '+show(requested)+'\nGranted scopes: '+show(granted)+'\n'+diff+'\nPatient: '+show(t.patient)+'\nEncounter: '+show(t.encounter)+'\nfhirUser (token response): '+show(t.fhirUser)+'\nSystem (token response): '+show(t.system)+'\nsub (token response): '+show(t.sub)+'\nToken type: '+show(t.token_type)+'\nToken expires: '+(Number.isFinite(conn.exp)?new Date(conn.exp).toLocaleString():'Not returned')+'\n\nID token claims (unverified; informational only): '+claims;
+}
+function updateConnectionPlaceholders(){const base=conn.p.base.replace(/\/$/,'');$('conn_capabilityUrl').placeholder=base+'/metadata';$('conn_smartUrl').placeholder=base+'/.well-known/smart-configuration';$('conn_redirectUri').placeholder=conn.redirect()}
+for(const [k,label] of Object.entries(names)){const l=document.createElement('label');l.textContent=label;const i=document.createElement('input');i.id='conn_'+k;i.value=conn.p[k];i.onchange=()=>{try{if(S.active){i.value=conn.p[k];throw Error('Pause or stop the current run before changing its connection')}conn.p[k]=k==='scope'?i.value:i.value.trim();conn.save();if(k==='base'||k==='redirectUri')updateConnectionPlaceholders()}catch(e){setStatus('Settings error: '+msg(e))}};l.append(i);
+ if(k==='version'){const d=document.createElement('datalist');d.id='fhirVersions';for(const v of ['DSTU2','STU3','R4','R4B','R5'])d.append(new Option(v));i.setAttribute('list',d.id);l.append(d)}
+ if(k==='scope'){const s=document.createElement('select'),b=document.createElement('button');s.id='advertisedScopes';s.setAttribute('aria-label','Advertised scopes');s.add(new Option('No advertised scopes loaded',''));
+  const appendScopes=values=>{if(S.active){setStatus('Settings error: Pause or stop the current run before changing its connection');return}if(!values.length){setStatus('No advertised scopes loaded');return}i.value+=(i.value&&!/\s$/.test(i.value)?' ':'')+values.join(' ');i.onchange()};
+  s.onchange=()=>{if(s.value){appendScopes([s.value]);s.value=''}};b.type='button';b.textContent='Append all advertised scopes';b.onclick=()=>appendScopes(Array.from(s.options).slice(1).map(o=>o.value));l.append(s,b)}
+ $('connFields').append(l)}
+updateConnectionPlaceholders();renderAuthResults();
 function guard(fn){return async()=>{try{await fn();S.dirty=true}catch(e){setStatus('Error: '+msg(e))}}}
-$('bDisc').onclick=guard(async()=>{const e=await conn.discover();for(const [i,k] of Object.keys(names).entries())$('connFields').children[i].querySelector('input').value=conn.p[k];setStatus('Endpoints discovered'+(e.length?' (notes: '+e.join('; ')+')':''))});
-$('bLogin').onclick=guard(()=>conn.login());
+async function discoveryAction(fn){if(discovery.busy)throw Error('Another discovery action is in progress');discovery.busy=true;try{return await fn()}finally{discovery.busy=false}}
+async function openFHIRExplorer(){
+ if(S.active)throw Error('Pause or finish the current download before transferring the connection');
+ const code=prompt('In the isolated FHIR Explorer window, run “FHIR Explorer: Prepare downloader pairing” from the Command Palette. Copy its one-time code here, then press Enter.','');
+ if(code===null)return;
+ const match=/^([0-9]{1,5})\.([A-Za-z0-9_-]{43})$/.exec(code.trim());
+ if(!match||+match[1]<1||+match[1]>65535)throw Error('Invalid Explorer pairing code');
+ const association=discoveryAssociation(),profile={...conn.p},token=conn.tok,expiresAt=conn.exp,requestedScope=conn.requestedScope;
+ if(!token?.access_token)throw Error('Authorize with the provider before opening Explorer');
+ if(Number.isFinite(expiresAt)&&Date.now()>=expiresAt)throw Error('The access token has expired; authorize again');
+ const current=discovery.current;
+ if(current&&!sameDiscoveryAssociation(current,association))throw Error('The displayed discovery belongs to another connection; load the matching discovery first');
+ const encode=bytes=>{let s='';for(let i=0;i<bytes.length;i+=24576)s+=String.fromCharCode(...bytes.subarray(i,i+24576));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+ const decode=s=>{if(typeof s!=='string'||!/^[A-Za-z0-9_-]*$/.test(s))throw Error('Invalid pairing response');const raw=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4));return Uint8Array.from(raw,c=>c.charCodeAt(0))};
+ const documentCopy=async doc=>doc?{bytes:encode(new Uint8Array(await doc.body.arrayBuffer())),contentType:doc.contentType??'',requestURL:doc.requestURL??null,responseURL:doc.responseURL??null,status:doc.status??null,headers:doc.headers??[],retrievedAt:doc.retrievedAt??null,source:doc.source??null,sourceFile:doc.sourceFile??null,importedAt:doc.importedAt??null,format:doc.format??null}:null;
+ const smart=await documentCopy(current?.smart),fhir=await documentCopy(current?.fhir);
+ if(JSON.stringify(profile)!==JSON.stringify(conn.p)||token!==conn.tok||expiresAt!==conn.exp||requestedScope!==conn.requestedScope||current!==discovery.current)throw Error('The connection changed during pairing; try again');
+ const manualPatient=$('ptId').value||null,payload={profile,accessToken:token.access_token,tokenType:token.token_type??null,expiresAt:Number.isFinite(expiresAt)?expiresAt:null,requestedScope,grantedScope:token.scope??null,patient:token.patient??null,encounter:token.encounter??null,fhirUser:token.fhirUser??null,system:token.system??null,subject:token.sub??null,idTokenSummary:idTokenSummary(token),manualPatient,smart,fhir};
+ const keyBytes=decode(match[2]),aes=await crypto.subtle.importKey('raw',keyBytes,'AES-GCM',false,['encrypt','decrypt']),hmac=await crypto.subtle.importKey('raw',keyBytes,{name:'HMAC',hash:'SHA-256'},false,['sign']),root='http://127.0.0.1:'+match[1];
+ const options={cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'};
+ const challengeResponse=await fetch(root+'/challenge',options);
+ if(!challengeResponse.ok)throw Error('Explorer pairing is unavailable or expired');
+ const challenge=await challengeResponse.json(),nonce=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(challenge.iv),additionalData:te.encode('fhir-explorer-pairing-challenge-v1')},aes,decode(challenge.data)));
+ if(nonce.length!==32)throw Error('Invalid Explorer pairing challenge');
+ const prefix=te.encode('fhir-explorer-pairing-authorize-v1'),input=new Uint8Array(prefix.length+nonce.length);input.set(prefix);input.set(nonce,prefix.length);
+ const authorization=encode(new Uint8Array(await crypto.subtle.sign('HMAC',hmac,input))),iv=crypto.getRandomValues(new Uint8Array(12));
+ const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode('fhir-explorer-pairing-transfer-v1')},aes,te.encode(JSON.stringify(payload)));
+ if(JSON.stringify(profile)!==JSON.stringify(conn.p)||token!==conn.tok||expiresAt!==conn.exp||requestedScope!==conn.requestedScope||current!==discovery.current||manualPatient!==($('ptId').value||null))throw Error('The connection changed during pairing; try again');
+ if(Number.isFinite(expiresAt)&&Date.now()>=expiresAt)throw Error('The access token expired during pairing; authorize again');
+ const response=await fetch(root+'/transfer',{...options,method:'POST',headers:{'Content-Type':'text/plain','X-FHIR-Pairing':authorization},body:JSON.stringify({iv:encode(iv),data:encode(new Uint8Array(encrypted))})});
+ if(!response.ok)throw Error('Explorer rejected the transfer; check its error message and pair again');
+ const ack=await response.json(),clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(ack.iv),additionalData:te.encode('fhir-explorer-pairing-response-v1')},aes,decode(ack.data));
+ if(JSON.parse(new TextDecoder().decode(clear)).ok!==true)throw Error('Explorer did not confirm the transfer');
+ setStatus('FHIR Explorer opened with the current connection');
+}
+async function refreshSavedDiscoveries(selected){
+ const entries=(await Store.discoveries()).sort((a,b)=>String(b.savedAt).localeCompare(String(a.savedAt))),s=$('savedDiscovery'),old=selected||s.value;
+ s.replaceChildren(new Option(entries.length?'Choose a saved discovery':'No saved discoveries',''));
+ const date=v=>v?new Date(v).toLocaleString():'unknown';
+ for(const x of entries)s.add(new Option(`${x.version} — ${x.base} · saved ${date(x.savedAt)} · SMART ${x.hasSmart?date(x.smartAt):'missing'} · FHIR ${x.hasFhir?date(x.fhirAt):'missing'}`,x.id));
+ if(entries.some(x=>x.id===old))s.value=old;
+}
+async function saveDiscovery(){
+ const association=discoveryAssociation(),current=discovery.current;
+ if(!current||!current.smart&&!current.fhir)throw Error('Discover or import at least one response first');
+ if(!sameDiscoveryAssociation(current,association))throw Error('The displayed discovery belongs to a different base URL or FHIR version');
+ const record={...current,id:Date.now()+'-'+b64u(crypto.getRandomValues(new Uint8Array(12))),savedAt:now()};
+ await Store.putDiscovery(record);
+ try{await refreshSavedDiscoveries(record.id)}catch(e){setStatus('Discovery saved, but the list could not be refreshed: '+msg(e));return}
+ setStatus('Discovery saved locally'+(!record.smart||!record.fhir?' (one response is missing)':''));
+}
+async function loadDiscovery(){
+ const id=$('savedDiscovery').value;if(!id)throw Error('Choose a saved discovery first');
+ const record=await Store.getDiscovery(id);if(!record)throw Error('The selected discovery is no longer available');
+ if(!sameDiscoveryAssociation(record,discoveryAssociation()))throw Error('The saved discovery belongs to '+record.base+' ('+record.version+'); set that connection manually before loading it');
+ const notes=await showDiscovery(record,{requireAssociation:true});discovery.current=record;
+ setStatus('Saved discovery loaded without changing connection settings'+(notes.length?' (notes: '+notes.join('; ')+')':''));
+}
+async function identifyDiscoveryFile(file){
+ const text=await discoveryText({body:file,contentType:file.type}),trim=text.trimStart();
+ if(trim.startsWith('<')){const root=xmlParse(text);if(root.namespaceURI!=='http://hl7.org/fhir'||!['CapabilityStatement','Conformance'].includes(root.localName))throw Error(file.name+': not a FHIR CapabilityStatement or Conformance');return{file,kind:'fhir',format:'xml'}}
+ let x;try{x=JSON.parse(text)}catch(e){throw Error(file.name+': invalid JSON: '+msg(e))}
+ if(!x||typeof x!=='object'||Array.isArray(x))throw Error(file.name+': expected a JSON object');
+ if(x.format==='medical-record-downloader-discovery-v1')return{file,kind:'manifest',data:x};
+ if(['CapabilityStatement','Conformance'].includes(x.resourceType))return{file,kind:'fhir',format:'json'};
+ if(['authorization_endpoint','token_endpoint','scopes_supported','grant_types_supported','code_challenge_methods_supported'].some(k=>Object.prototype.hasOwnProperty.call(x,k)))return{file,kind:'smart',format:'json'};
+ throw Error(file.name+': not recognizable as SMART configuration or FHIR metadata');
+}
+async function importDiscoveryFiles(files){
+ const association=discoveryAssociation();if(!files.length)throw Error('Choose SMART or FHIR metadata files');
+ const items=[];for(const f of files)items.push(await identifyDiscoveryFile(f));
+ const manifests=items.filter(x=>x.kind==='manifest');if(manifests.length>1)throw Error('Choose at most one discovery manifest');
+ const manifest=manifests[0]?.data;if(manifest&&!sameDiscoveryAssociation(manifest,association))throw Error('The discovery manifest belongs to a different base URL or FHIR version');
+ const docs=items.filter(x=>x.kind!=='manifest');if(!docs.length)throw Error('Choose at least one SMART or FHIR response file along with the manifest');
+ if(new Set(docs.map(x=>x.kind)).size!==docs.length)throw Error('Choose only one SMART response and one FHIR metadata response at a time');
+ const old=discovery.current,record={...association,smart:!manifest&&old&&sameDiscoveryAssociation(old,association)?old.smart:null,fhir:!manifest&&old&&sameDiscoveryAssociation(old,association)?old.fhir:null};
+ for(const {file,kind,format} of docs){
+  const entry=manifest?.documents?.[kind];
+  if(manifest){
+   if(!entry||entry.filename!==file.name||typeof entry.sha256!=='string'||!/^[a-f0-9]{64}$/i.test(entry.sha256))throw Error(file.name+': missing or invalid manifest entry');
+   if((await hashBlob(file)).toLowerCase()!==entry.sha256.toLowerCase())throw Error(file.name+': file does not match the discovery manifest');
+   if(entry.retrievedAt!=null&&(typeof entry.retrievedAt!=='string'||!Number.isFinite(Date.parse(entry.retrievedAt))))throw Error(file.name+': invalid original retrieval date');
+  }
+  record[kind]={body:file,format,contentType:entry?.contentType||file.type||'',requestURL:entry?.requestURL||null,responseURL:entry?.responseURL||null,status:entry?.status??null,headers:entry?.headers||[],retrievedAt:entry?.retrievedAt||null,source:'import',sourceFile:file.name,importedAt:now()};
+ }
+ if(!sameDiscoveryAssociation(association,discoveryAssociation()))throw Error('The connection changed during import; no discovery was loaded');
+ const notes=await showDiscovery(record,{requireAssociation:true});discovery.current=record;
+ setStatus('Discovery files loaded without changing connection settings; use Save discovery to keep them'+(notes.length?' (notes: '+notes.join('; ')+')':''));
+}
+async function exportDiscovery(){
+ const record=discovery.current;if(!record||!record.smart&&!record.fhir)throw Error('Discover, load or import a response first');
+ const manifest={format:'medical-record-downloader-discovery-v1',base:record.base,version:record.version,exportedAt:now(),documents:{}},files=[],notes=[];
+ for(const kind of ['smart','fhir']){
+  const doc=record[kind];if(!doc)continue;
+  let format=doc.format;
+  if(!format){
+   const prefix=new Uint8Array(await doc.body.slice(0,512).arrayBuffer());let text='';
+   try{text=textDecoder(prefix,doc.contentType).decode(prefix,{stream:doc.body.size>prefix.length}).trimStart()}catch(e){notes.push(kind+' format could not be decoded: '+msg(e))}
+   format=text.startsWith('<')?'xml':text.startsWith('{')?'json':'bin';
+   if(format==='bin'&&!notes.some(n=>n.startsWith(kind+' ')))notes.push(kind+' format was not recognized');
+  }
+  const filename=(kind==='smart'?'SMART_original.':'FHIR_metadata_original.')+format;
+  manifest.documents[kind]={filename,sha256:await hashBlob(doc.body),contentType:doc.contentType,requestURL:doc.requestURL,responseURL:doc.responseURL,status:doc.status,headers:doc.headers,retrievedAt:doc.retrievedAt,source:doc.source,sourceFile:doc.sourceFile,importedAt:doc.importedAt};
+  files.push({name:filename,blob:doc.body});
+ }
+ files.push({name:'discovery-manifest.json',text:JSON.stringify(manifest,null,2)});
+ const parts=[];await writeZip(files,{write:b=>{parts.push(b)}},{});
+ const version=String(record.version).replace(/[^A-Za-z0-9._-]/g,'_'),name='FHIR_Discovery_'+version+'_'+now().slice(0,10)+'.zip';
+ saveBlob(new Blob(parts,{type:'application/zip'}),name.length<=255?name:'FHIR_Discovery.zip');
+ setStatus('Discovery exported'+(!record.smart||!record.fhir?' (one response is missing)':'')+(notes.length?' (notes: '+notes.join('; ')+')':''));
+}
+$('bDisc').onclick=guard(()=>discoveryAction(async()=>{if(S.active)throw Error('Pause or stop the current run before discovery');const e=await conn.discover();for(const [i,k] of Object.keys(names).entries())$('connFields').children[i].querySelector('input').value=conn.p[k];setStatus('Discovery finished'+(e.length?' (notes: '+e.join('; ')+')':''))}));
+$('bOpenExplorer').onclick=guard(()=>discoveryAction(openFHIRExplorer));
+$('bDiscoverySave').onclick=guard(()=>discoveryAction(saveDiscovery));
+$('bDiscoveryLoad').onclick=guard(()=>discoveryAction(loadDiscovery));
+$('discoveryFiles').onchange=guard(async()=>{const files=Array.from($('discoveryFiles').files);$('discoveryFiles').value='';await discoveryAction(()=>importDiscoveryFiles(files))});
+$('bDiscoveryExport').onclick=guard(()=>discoveryAction(exportDiscovery));
+$('bLogin').onclick=guard(()=>{if(S.active)throw Error('Pause or stop the current run before login');return conn.login()});
 $('bLogout').onclick=guard(()=>{conn.logout();setStatus('Logged out locally')});
 $('bRun').onclick=guard(startRun);
 $('bPause').onclick=guard(()=>{S.paused=true;setStatus('Pausing after current transfers finish…')});
 $('bResume').onclick=guard(async()=>{if(!S.run)throw Error('No run selected');if(S.run.mode==='disk')await dirFor(S.run,'readwrite');const p=pending();if(!p.length){setStatus('Nothing left to send');return}setStatus('Running');process(p)});
 $('bStop').onclick=guard(()=>{S.stopped=true;for(const c of S.ctl)c.abort('Stopped by user');setStatus('Stopping…')});
-$('bDel').onclick=guard(async()=>{if(S.active)throw Error('Stop the run first');if(!S.run||!confirm('Delete '+S.run.id+' and all its stored responses?'))return;
- await Store.delRun(S.run.id,S.reqs,S.atts);S.runs.delete(S.run.id);const last=[...S.runs.keys()].sort().at(-1);await loadRun(last);await refreshRuns()});
+$('bDel').onclick=guard(async()=>{if(S.active||S.organizing)throw Error('Wait for the run and naming operation to finish first');if(!S.run||!confirm('Delete '+S.run.id+' and all its stored responses?'))return;
+ await Store.delRun(S.run.id,S.reqs,S.atts);S.organizePending.delete(S.run.id);S.fileNames.delete(S.run.id);S.runs.delete(S.run.id);const last=[...S.runs.keys()].sort().at(-1);await loadRun(last);await refreshRuns()});
 $('invRuns').onchange=()=>{S.inv=null;$('invInfo').textContent='';clearOutside();clearPictures();clearPages()};
 $('fPages').onclick=guard(showPages);$('bPagesSave').onclick=guard(savePages);
 $('fOutside').onclick=guard(showOutside);$('bOutsideSave').onclick=guard(saveOutside);
@@ -961,13 +1371,17 @@ $('bClearInput').onclick=guard(async()=>{$('input').value='';showIssues(await so
 $('bFixLen').onclick=guard(fixLengthFlags);
 $('bVerify').onclick=guard(verifyAll);$('bRescue').onclick=guard(retryRescue);
 $('bFolder').onclick=guard(async()=>{if(!window.showDirectoryPicker)throw Error('This browser has the folder API disabled (Brave: brave://flags/#file-system-access-api)');S.dir=await showDirectoryPicker({mode:'readwrite'});setStatus('Disk folder: '+S.dir.name)});
+try{const setting=localStorage.getItem('MRD-auto-physical');if(setting!==null)$('autoOrganize').checked=setting==='true'}catch(e){conn.loadError=(conn.loadError?conn.loadError+'; ':'')+'Organization preference read error: '+msg(e)}
+$('autoOrganize').onchange=()=>{try{localStorage.setItem('MRD-auto-physical',String($('autoOrganize').checked))}catch(e){setStatus('Organization preference save error: '+msg(e))}};
+$('bCollection').onclick=guard(async()=>{if(!window.showDirectoryPicker)throw Error('This browser does not support choosing a collection folder');const folder=await showDirectoryPicker({mode:'readwrite'});await Store.setCollectionDir(folder);S.collectionDir=folder;$('collectionFolder').textContent='Collection parent: '+folder.name;setStatus('Collection folder selected')});
+$('bOrganize').onclick=guard(async()=>{if(S.active||!S.run)throw Error('Select a finished run first');if(!S.collectionDir)throw Error('Choose a collection folder first');await dirFor({dir:S.collectionDir},'readwrite');await queueOrganization(S.run,[...S.atts],S.collectionDir)});
 $('bPrep').onclick=guard(async()=>showIssues(await sources()));
 $('search').oninput=()=>{S.page=0;S.dirty=true};
 $('bPrev').onclick=()=>{$('follow').checked=false;S.page--;S.dirty=true};$('bNext').onclick=()=>{$('follow').checked=false;S.page++;S.dirty=true};
 $('follow').onchange=()=>S.dirty=true;
 $('bCopy').onclick=guard(async()=>{const a=shownItem?.a;if(!a)throw Error('Select a stored response');const b=await attBytes(a);await navigator.clipboard.writeText(decodeText(b,a.contentType))});
 $('bSave').onclick=guard(async()=>{const a=shownItem?.a;if(!a?.file)throw Error('Select a stored response first');
- const b=await verifiedBlob(a);saveBlob(b,a.file)});
+ const b=await verifiedBlob(a);saveBlob(b,originalDownloadName(a))});
 for(const [kind,label,text] of [['complete','Records_and_summary','Records and summary'],['originals','Records','Records only'],['questions','Questions','Questions only'],['qa','Questions_and_records','Questions and records'],['new','New_records','New records only']]){
  const b=document.createElement('button');b.textContent=text;b.onclick=guard(()=>download(kind,label));$('dl').append(b)}
 const addFiles=async list=>{for(const f of list)S.sources.push({name:f.webkitRelativePath||f.name,text:await f.text(),original:f});$('fileInfo').textContent=S.sources.length+' file(s) loaded; each is parsed separately'};
@@ -977,6 +1391,8 @@ $('bClearFiles').onclick=()=>{S.sources=[];$('fileInfo').textContent='';$('files
 (async()=>{
  try{
   await Store.open();
+  try{await refreshSavedDiscoveries()}catch(e){conn.loadError=(conn.loadError?conn.loadError+'; ':'')+'Saved discoveries read error: '+msg(e)}
+  try{S.collectionDir=await Store.getCollectionDir();if(S.collectionDir)$('collectionFolder').textContent='Collection parent: '+S.collectionDir.name}catch(e){conn.loadError=(conn.loadError?conn.loadError+'; ':'')+'Collection folder read error: '+msg(e)}
   const ok=await navigator.storage?.persist?.();$('persist').textContent=ok?' · persistent storage granted':' · persistent storage NOT granted (browser may clear data under pressure)';
   for(const run of await Store.runs()){S.runs.set(run.id,run);const st=(await Store.atts(run.id)).filter(a=>a.state==='sending'||a.state==='receiving');
    for(const a of st){a.state='interrupted';a.error='Interrupted before storage completed (browser closed or reloaded)'}if(st.length)await Store.putAtts(st)}
